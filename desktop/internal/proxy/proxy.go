@@ -66,22 +66,19 @@ func (p *Proxy) SetRemote(remote string) error {
 	if remote == "" {
 		p.remoteURL.Store(nil)
 		p.HandleConnect = p.handleConnectHook(localHandle)
-		internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "SetRemote-> local")
+		internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "remote local")
 		return nil
 	}
 	remoteURL, err := url.Parse(remote)
 	if err != nil {
-		internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "SetRemote error: "+err.Error())
+		internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "remote error: "+err.Error()+" "+remote)
 		return err
 	}
 	if remoteURL.Host != "" {
-		internal.App.Event.Emit(
-			internal.AppConfig.LogTypeName_STATUS,
-			"SetRemote-> "+remoteURL.Scheme+"://"+remoteURL.User.String()+"@"+remoteURL.Host,
-		)
+		internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "remote server "+remoteURL.String())
 		handle, err := transport.FromURL(remoteURL)
 		if err != nil {
-			internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "SetRemote error: "+err.Error())
+			internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, "remote error: "+err.Error())
 			return err
 		}
 		p.remoteURL.Store(remoteURL)

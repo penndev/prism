@@ -56,18 +56,17 @@ func (e *Egress) Iface(ipv6 bool) *net.Interface {
 }
 
 func (e *Egress) String() string {
-	switch {
-	case e.V4 == nil && e.V6 == nil:
+	if e.V4 == nil && e.V6 == nil {
 		return "egress none"
-	case e.V6 == nil:
-		return "egress " + e.V4.Name
-	case e.V4 == nil:
-		return "egress " + e.V6.Name + " v6"
-	case e.V4.Index == e.V6.Index:
-		return "egress " + e.V4.Name
-	default:
-		return "egress v4 " + e.V4.Name + " v6 " + e.V6.Name
 	}
+	v4, v6 := "none", "none"
+	if e.V4 != nil {
+		v4 = e.V4.Name
+	}
+	if e.V6 != nil {
+		v6 = e.V6.Name
+	}
+	return "egress v4 " + v4 + " v6 " + v6
 }
 
 // Load 返回最近一次选出来的物理出口。还没刷新过时是 nil。
