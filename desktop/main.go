@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"os"
+
 	"desktop/build"
 	"desktop/internal"
 	"desktop/internal/autostart"
@@ -14,6 +17,13 @@ import (
 )
 
 func main() {
+	defer func() {
+		if r := recover(); r != nil {
+			internal.ShowFatal(fmt.Sprint(r))
+			os.Exit(1)
+		}
+	}()
+
 	var err error
 
 	// 语言文件

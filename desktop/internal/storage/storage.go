@@ -24,7 +24,7 @@ func AppDir() (string, error) {
 		return "", err
 	}
 	dbDir := filepath.Join(upath, appDirName)
-	if err := os.MkdirAll(dbDir, 0700); err != nil {
+	if err := os.MkdirAll(dbDir, 0777); err != nil {
 		return "", err
 	}
 	return dbDir, nil
@@ -185,7 +185,7 @@ func New() (*Storage, error) {
 	}
 
 	dbPath := filepath.Join(dbDir, "data.db")
-	db, err := bbolt.Open(dbPath, 0600, nil)
+	db, err := bbolt.Open(dbPath, 0777, nil)
 	if err != nil {
 		return nil, err
 	}

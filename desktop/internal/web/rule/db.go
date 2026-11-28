@@ -126,7 +126,7 @@ func downloadDBFile(rawURL string) error {
 		return fmt.Errorf("%s: HTTP %d", lang.DefaultLang.T("rules.db.downloadFailed"), resp.StatusCode)
 	}
 
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0777)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func saveUploadedDBFile(r io.Reader) error {
 	}
 	tmp := path + ".tmp"
 	_ = os.Remove(tmp)
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0777)
 	if err != nil {
 		return err
 	}
