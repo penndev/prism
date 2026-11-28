@@ -10,9 +10,8 @@ type Settings struct {
 	Proxy       ProxySettings       `json:"proxy"`
 	LatencyTest LatencyTestSettings `json:"latencyTest"`
 	System      SystemSettings      `json:"system"`
-	// ProxyMode: manual=只开本地监听，tun=接管全局流量。
-	// 不放进 Proxy 里，避免前端对 proxy 的深度 watch 把切模式当成要重启本地监听。
-	ProxyMode string `json:"proxyMode"`
+	// Running 上次是否开着。不放进 Proxy 里，避免前端对 proxy 的深度 watch 把开关当成要重启本地监听。
+	Running bool `json:"running"`
 }
 
 type ProxySettings struct {
@@ -45,6 +44,15 @@ type ServerEntry struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Protocol string `json:"protocol"`
+	// SubscriptionID 是来源订阅的 ID。手动添加的节点留空。
+	SubscriptionID string `json:"subscriptionId,omitempty"`
+}
+
+type Subscription struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	URL    string `json:"url"`
+	Remark string `json:"remark"`
 }
 
 // NormalizeProtocol maps stored/imported protocol names to socks5 / socks5s / http / https.
@@ -86,4 +94,5 @@ const (
 	KeyServers        = "servers"
 	KeyRule           = "rule"
 	KeySelectedServer = "selectedServer"
+	KeySubscriptions  = "subscriptions"
 )

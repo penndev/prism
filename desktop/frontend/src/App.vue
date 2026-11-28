@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
       flex-shrink: 0;
       height: 48px;
       margin: 0 -10px;
-      padding: 0 12px;
+      padding: 0 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;

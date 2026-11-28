@@ -1,125 +1,129 @@
 <template>
-  <a-card class="server-panel" :title="t('serverList.title')">
-    <template #extra>
-      <div class="card-extra-actions">
-        <a-tooltip :title="t('serverList.openSubscribeEditor')">
-          <a-button
-            type="text"
-            size="small"
-            class="card-extra-btn"
-            @click="openSubscribeEditor"
+  <div class="server-panel">
+    <div class="panel-head">
+      <span>{{ t("serverList.title") }}</span>
+      <span class="panel-head-actions">
+        <button
+          type="button"
+          :title="t('serverList.addButton')"
+          @click="edit.open()"
+        >
+          <PlusOutlined />
+        </button>
+        <button
+          type="button"
+          :title="t('serverList.addSubscribe')"
+          @click="openSubscribe()"
+        >
+          <!-- antd 没有 RSS 图标，按 Outlined 的细线风格画 -->
+          <svg
+            class="head-icon"
+            viewBox="0.9 0.9 22.2 22.2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            aria-hidden="true"
           >
-            <svg class="head-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M3,17.25V21h3.75L17.81,9.94l-3.75-3.75L3,17.25zM20.71,7.04c0.39-0.39,0.39-1.02,0-1.41l-2.34-2.34c-0.39-0.39-1.02-0.39-1.41,0l-1.83,1.83l3.75,3.75L20.71,7.04z"
-              />
-            </svg>
-          </a-button>
-        </a-tooltip>
-        <a-tooltip :title="t('serverList.pingAll')">
-          <a-button
-            type="text"
-            size="small"
-            class="card-extra-btn"
-            :disabled="pingingAll || servers.length === 0"
-            @click="pingAllServers"
+            <circle cx="5" cy="19" r="1.4" fill="currentColor" stroke="none" />
+            <path d="M4 11a9 9 0 0 1 9 9" />
+            <path d="M4 4a16 16 0 0 1 16 16" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          :title="t('serverList.pingAll')"
+          :disabled="servers.length === 0 || pingingAll"
+          @click="pingAllServers"
+        >
+          <svg
+            class="head-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            aria-hidden="true"
           >
-            <svg
-              class="head-icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              :style="{ opacity: pingingAll ? 0.35 : 1 }"
-            >
-              <path
-                fill="currentColor"
-                d="M20.38,8.57l-1.23,1.85a8,8 0,0 1,-0.22 7.58H5.07A8,8 0,0 1,15.58 6.85l1.85,-1.23A10,10 0,0 0,3.35 19a2,2 0,0 0,1.72 1h13.86a2,2 0,0 0,1.74 -1,10 10,0 0,0 -0.29,-10.43zM10.59,15.41a2,2 0,0 0,2.83 0l5.66,-8.49 -8.49,5.66a2,2 0,0 0,0 2.83z"
-              />
-            </svg>
-          </a-button>
-        </a-tooltip>
+            <path
+              d="M4 20.6v-4.2M9.33 20.6v-7.8M14.67 20.6v-11.6M20 20.6V3.4"
+            />
+          </svg>
+        </button>
+      </span>
+    </div>
+    <div class="list" v-if="servers.length > 0 || subscriptions.length > 0">
+      <div v-if="groups.has('')" class="group">
+        <node-row
+          v-for="item in groups.get('')"
+          :key="item._id"
+          :item="item"
+          :active="item._id === selectedId"
+          @pick="serverStore.selectedServer = stripForStorage(item)"
+          @menu="(key) => onRowMenu(item, key)"
+        />
       </div>
-    </template>
 
-    <div class="list" v-if="servers.length > 0">
-      <a-list :data-source="servers" row-key="_id" bordered>
-        <template #renderItem="{ item }">
-          <a-list-item
-            :class="{ active: isServerSelected(item) }"
-            @click="serverStore.selectedServer = stripForStorage(item)"
-          >
-            <template #actions>
-              <a-button type="text" size="small" @click.stop="edit.open(item)">
-                <EditOutlined />
-              </a-button>
-              <a-button
-                type="text"
-                danger
-                size="small"
-                @click.stop="deleteModal(item)"
-              >
-                <DeleteOutlined />
-              </a-button>
+      <div v-for="s in subscriptions" :key="s.id" class="group">
+        <div
+          class="sub-head"
+          @click="
+            collapsed.has(s.id) ? collapsed.delete(s.id) : collapsed.add(s.id)
+          "
+        >
+          <RightOutlined v-if="collapsed.has(s.id)" class="chevron" />
+          <DownOutlined v-else class="chevron" />
+          <div class="sub-main">
+            <div class="sub-title">{{ s.remark || s.type }}</div>
+            <div class="sub-url">{{ s.url }}</div>
+          </div>
+          <LoadingOutlined v-if="refreshingId === s.id" class="sub-count" />
+          <span v-else class="sub-count">{{
+            groups.get(s.id)?.length ?? 0
+          }}</span>
+          <a-dropdown :trigger="['click']">
+            <button type="button" class="more" @click.stop>
+              <MoreOutlined />
+            </button>
+            <template #overlay>
+              <a-menu @click="({ key }) => onSubMenu(s, key)">
+                <a-menu-item key="refresh" :disabled="refreshingId !== ''">
+                  {{ t("serverList.subscribeRefresh") }}
+                </a-menu-item>
+                <a-menu-item key="edit">{{
+                  t("serverList.subscribeEdit")
+                }}</a-menu-item>
+                <a-menu-item key="delete" danger>
+                  {{ t("serverList.subscribeDelete") }}
+                </a-menu-item>
+              </a-menu>
             </template>
-
-            <a-list-item-meta>
-              <template #title>
-                <span class="server-title-row">
-                  <CheckCircleFilled
-                    v-if="isServerSelected(item)"
-                    class="selected-icon"
-                  />
-                  <span class="server-host" :title="item.remark || item.host">
-                    {{ item.remark || item.host }}
-                  </span>
-                  <span v-if="item._latency !== undefined" class="latency-inline">
-                    <span
-                      v-if="item._latency >= 0"
-                      :class="getLatencyClass(item._latency)"
-                    >
-                      {{ item._latency }}ms
-                    </span>
-                    <span v-else class="latency-error">{{
-                      t("serverList.pingFailed")
-                    }}</span>
-                  </span>
-                </span>
-              </template>
-              <template #description>
-                <span
-                  class="server-meta"
-                  :title="`${item.protocol} | ${
-                    item.username || t('serverList.noAuth')
-                  }`"
-                >
-                  <span class="server-protocol">{{ item.protocol }}</span>
-                  <span class="server-separator">|</span>
-                  <span class="server-username">{{
-                    item.username || t("serverList.noAuth")
-                  }}</span>
-                </span>
-              </template>
-            </a-list-item-meta>
-          </a-list-item>
+          </a-dropdown>
+        </div>
+        <template v-if="!collapsed.has(s.id)">
+          <node-row
+            v-for="item in groups.get(s.id)"
+            :key="item._id"
+            :item="item"
+            :active="item._id === selectedId"
+            @pick="serverStore.selectedServer = stripForStorage(item)"
+            @menu="(key) => onRowMenu(item, key)"
+          />
         </template>
-      </a-list>
+      </div>
     </div>
 
     <div class="empty" v-else>
       <a-empty :description="t('serverList.emptyDescription')" />
     </div>
 
-    <a-button type="primary" block class="add-server-btn" @click="edit.open()">
-      <PlusOutlined />
-      {{ t("serverList.addButton") }}
-    </a-button>
-
     <a-modal
       v-model:open="edit.visible"
-      :title="edit.title"
+      :title="
+        edit.editingId ? t('serverList.editTitle') : t('serverList.addTitle')
+      "
       :confirm-loading="edit.loading"
       @ok="edit.submit"
-      @cancel="edit.visible = false"
     >
       <a-form
         ref="editRef"
@@ -174,26 +178,59 @@
         </a-form-item>
       </a-form>
     </a-modal>
-  </a-card>
+
+    <a-modal
+      v-model:open="sub.visible"
+      :title="
+        sub.editingId
+          ? t('serverList.subscribeEdit')
+          : t('serverList.addSubscribe')
+      "
+      :confirm-loading="sub.loading"
+      :ok-text="t('serverList.subscribeSave')"
+      @ok="submitSubscribe"
+    >
+      <a-form layout="vertical">
+        <a-form-item :label="t('serverList.subscribeType')">
+          <a-select v-model:value="sub.type">
+            <a-select-option value="Prism">Prism</a-select-option>
+            <a-select-option value="Shadowrocket">Shadowrocket</a-select-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item :label="t('serverList.subscribeURL')">
+          <a-input
+            v-model:value="sub.url"
+            :placeholder="t('serverList.subscribeURLPlaceholder')"
+            allow-clear
+          />
+        </a-form-item>
+        <a-form-item :label="t('serverList.remarkLabel')">
+          <a-input
+            v-model:value="sub.remark"
+            :placeholder="t('serverList.remarkPlaceholder')"
+            allow-clear
+          />
+        </a-form-item>
+      </a-form>
+    </a-modal>
+  </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
+import { computed, ref, reactive, onMounted } from "vue";
 import {
-  CheckCircleFilled,
-  DeleteOutlined,
-  EditOutlined,
+  DownOutlined,
+  LoadingOutlined,
+  MoreOutlined,
   PlusOutlined,
+  RightOutlined,
 } from "@ant-design/icons-vue";
+import NodeRow from "./NodeRow.vue";
 import { theme, Modal, message } from "ant-design-vue";
 import { Storage } from "@bindings/desktop/internal/storage";
-import {
-  AppConfig,
-  OpenExternalURL,
-  ProxyScheme,
-} from "@bindings/desktop/internal/appconst";
+import { ProxyScheme } from "@bindings/desktop/internal/appconst";
 import { TestServer } from "@bindings/desktop/internal/proxy/proxyping";
-import { Events } from "@wailsio/runtime";
+import { ConvertSubscription } from "@bindings/desktop/internal/proxy/proxy";
 import { useServerStore } from "@/stores/server";
 import { useSettingsStore } from "@/stores/settings";
 import { t } from "@/locale";
@@ -205,101 +242,120 @@ const serverStore = useServerStore();
 const settingsStore = useSettingsStore();
 
 const servers = ref([]);
+const subscriptions = ref([]);
 const pingingAll = ref(false);
+const refreshingId = ref("");
+const collapsed = reactive(new Set());
 const editRef = ref();
 const proxySchemes = ref([]);
+// 按订阅 ID 分组，手动添加的节点在 "" 组。
+const groups = computed(() =>
+  Map.groupBy(servers.value, (s) => s.subscriptionId || ""),
+);
+const selectedId = computed(() =>
+  serverStore.selectedServer
+    ? extendServerItem(serverStore.selectedServer)._id
+    : "",
+);
 
-async function loadServers() {
+/** 整体替换节点列表并写入存储；写入失败时还原，否则界面已经改了而存储里还是旧的 */
+async function saveServers(next) {
+  const backup = servers.value;
+  servers.value = next.map(extendServerItem);
   try {
-    const raw = await Storage.GetServers();
-    servers.value = (Array.isArray(raw) ? raw : []).map(extendServerItem);
-  } catch {
-    message.error(t("serverList.loadFailed"));
+    await Storage.SetServers(servers.value.map(stripForStorage));
+  } catch (e) {
+    servers.value = backup;
+    throw e;
   }
 }
 
-async function persistServers() {
-  await Storage.SetServers(servers.value.map(stripForStorage));
+/** 删除节点后调用：选中的节点不在列表里了就取消选中 */
+function dropMissingSelection() {
+  if (
+    selectedId.value &&
+    !servers.value.some((s) => s._id === selectedId.value)
+  ) {
+    serverStore.selectedServer = null;
+  }
 }
 
-function isServerSelected(server) {
-  if (!serverStore.selectedServer) return false;
-  return extendServerItem(serverStore.selectedServer)._id === server._id;
+/** 测速并按 _id 回写延迟。测速期间列表可能被编辑或删除，按下标写会写错行。 */
+async function ping(list) {
+  const host = settingsStore.latencyTest.host.trim();
+  if (!host) {
+    message.warning(t("settings.latencyTestHostRequired"));
+    return false;
+  }
+  await Promise.all(
+    list.map(async ({ _id }) => {
+      let latency = -1;
+      try {
+        const result = await TestServer(_id, host);
+        if (result.success) latency = result.latency;
+      } catch {
+        // 测速失败按 -1 显示
+      }
+      const idx = servers.value.findIndex((s) => s._id === _id);
+      if (idx >= 0)
+        servers.value[idx] = { ...servers.value[idx], _latency: latency };
+    }),
+  );
+  return true;
 }
 
 async function pingAllServers() {
-  if (servers.value.length === 0) return;
-
-  const latencyHost = (settingsStore.latencyTest.host || "").trim();
-  if (!latencyHost) {
-    message.warning(t("settings.latencyTestHostRequired"));
-    return;
-  }
-
   pingingAll.value = true;
   try {
-    const pending = servers.value;
-    await Promise.all(
-      pending.map(async (server) => {
-        let latency = -1;
-        try {
-          const result = await TestServer(server._id, latencyHost);
-          if (result.success) latency = result.latency;
-        } catch {
-          latency = -1;
-        }
-        // 按 _id 回写而不是按启动时的下标：测速期间 EventNameServersChanged
-        // 可能整体换掉 servers.value，按下标写会让已删除的节点复活。
-        const idx = servers.value.findIndex((s) => s._id === server._id);
-        if (idx >= 0) {
-          servers.value[idx] = { ...servers.value[idx], _latency: latency };
-        }
-      }),
-    );
+    if (!(await ping(servers.value))) return;
     if (settingsStore.latencyTest.sortAfterPing) {
-      try {
-        await applyLatencySort();
-      } catch {
-        message.error(t("serverList.operationFailed"));
-      }
+      // 失败的排在成功的后面，没测到的排最后。界面按订阅分组显示，组内顺序跟着这里走。
+      const rank = (s) =>
+        s._latency === undefined ? 2e9 : s._latency < 0 ? 1e9 : s._latency;
+      await saveServers(servers.value.toSorted((a, b) => rank(a) - rank(b)));
     }
     message.success(t("serverList.pingAllDone"));
+  } catch (e) {
+    message.error(e?.message || t("serverList.operationFailed"));
   } finally {
     pingingAll.value = false;
   }
 }
 
-function getLatencyClass(latency) {
-  if (latency < 100) return "latency-good";
-  if (latency < 300) return "latency-medium";
-  return "latency-bad";
+function onRowMenu(item, key) {
+  switch (key) {
+    case "edit":
+      edit.open(item);
+      return;
+    case "ping":
+      ping([item]);
+      return;
+    case "delete":
+      Modal.confirm({
+        title: t("serverList.deleteTitle"),
+        content: `${t("serverList.deleteContentPrefix")}${item.remark || item.host}${t("serverList.deleteContentSuffix")}`,
+        okType: "danger",
+        okText: t("serverList.deleteOkText"),
+        cancelText: t("serverList.deleteCancelText"),
+        async onOk() {
+          try {
+            await saveServers(servers.value.filter((s) => s._id !== item._id));
+          } catch (e) {
+            message.error(e?.message || t("serverList.operationFailed"));
+            return;
+          }
+          dropMissingSelection();
+          message.success(t("serverList.deleteSuccess"));
+        },
+      });
+  }
 }
 
-// --- 按延迟排序 ---
-
-function latencySortKey(server) {
-  const latency = server._latency;
-  if (latency === undefined) return [2, Number.POSITIVE_INFINITY];
-  if (latency < 0) return [1, Number.POSITIVE_INFINITY];
-  return [0, latency];
-}
-
-async function applyLatencySort() {
-  servers.value = [...servers.value].sort((a, b) => {
-    const [rankA, valueA] = latencySortKey(a);
-    const [rankB, valueB] = latencySortKey(b);
-    if (rankA !== rankB) return rankA - rankB;
-    return valueA - valueB;
-  });
-  await persistServers();
-}
-
-// --- 新增 / 编辑 / 删除 ---
+// --- 新增 / 编辑 ---
 
 const edit = reactive({
   visible: false,
   loading: false,
-  title: "",
   editingId: "",
   form: {
     host: "",
@@ -316,7 +372,7 @@ const edit = reactive({
         { required: true, message: t("serverList.validateHostRequired") },
         {
           // IPv4/域名: host:port；IPv6: [addr]:port
-          pattern: /^(\[[^\]]+\]|[^:\[\]]+):\d{1,5}$/,
+          pattern: /^(\[[^\]]+\]|[^:[\]]+):\d{1,5}$/,
           message: t("serverList.validateHostFormat"),
         },
       ],
@@ -328,9 +384,6 @@ const edit = reactive({
 
   open(server = null) {
     edit.editingId = server?._id ?? "";
-    edit.title = edit.editingId
-      ? t("serverList.editTitle")
-      : t("serverList.addTitle");
     edit.form.host = server?.host ?? "";
     edit.form.remark = server?.remark ?? "";
     edit.form.username = server?.username ?? "";
@@ -342,130 +395,159 @@ const edit = reactive({
   async submit() {
     try {
       await editRef.value.validate();
-      edit.loading = true;
+    } catch {
+      return;
+    }
+    const current = servers.value.find((s) => s._id === edit.editingId);
+    const payload = extendServerItem({
+      host: edit.form.host.trim(),
+      remark: edit.form.remark.trim(),
+      username: edit.form.username.trim(),
+      password: edit.form.password,
+      protocol: edit.form.protocol,
+      ...(current?.subscriptionId
+        ? { subscriptionId: current.subscriptionId }
+        : {}),
+    });
 
-      const payload = {
-        host: edit.form.host.trim(),
-        remark: edit.form.remark?.trim() ?? "",
-        username: edit.form.username?.trim() ?? "",
-        password: edit.form.password ?? "",
-        protocol: edit.form.protocol,
-      };
+    // _id 由 protocol/账号/host 派生，两条记录撞上之后编辑和删除都会认错行。
+    if (
+      servers.value.some(
+        (s) => s._id === payload._id && s._id !== edit.editingId,
+      )
+    ) {
+      message.error(t("serverList.duplicateServer"));
+      return;
+    }
 
-      // _id 由 protocol/账号/host 派生，两条记录撞上之后编辑和删除都会认错行。
-      // 保存前挡掉重复项，列表里就不会出现同 _id 的记录。
-      const nextId = extendServerItem(payload)._id;
-      const duplicated = servers.value.some(
-        (s) => s._id === nextId && s._id !== edit.editingId,
+    const wasSelected = edit.editingId && edit.editingId === selectedId.value;
+    edit.loading = true;
+    try {
+      await saveServers(
+        current
+          ? servers.value.map((s) => (s === current ? payload : s))
+          : [...servers.value, payload],
       );
-      if (duplicated) {
-        message.error(t("serverList.duplicateServer"));
-        return;
-      }
-
-      const backup = servers.value;
-      const selectedWasEdited =
-        edit.editingId &&
-        serverStore.selectedServer &&
-        extendServerItem(serverStore.selectedServer)._id === edit.editingId;
-
-      const next = [...servers.value];
-      let editedIdx = -1;
-      if (edit.editingId) {
-        editedIdx = next.findIndex((s) => s._id === edit.editingId);
-        if (editedIdx >= 0) next[editedIdx] = payload;
-      } else {
-        next.push(payload);
-      }
-      servers.value = next.map(extendServerItem);
-
-      try {
-        await persistServers();
-      } catch (err) {
-        // 写入失败要还原，否则界面已经改了而存储里还是旧的
-        servers.value = backup;
-        message.error(err?.message || t("serverList.operationFailed"));
-        return;
-      }
-
-      if (selectedWasEdited && editedIdx >= 0) {
-        serverStore.selectedServer = stripForStorage(servers.value[editedIdx]);
-      }
-      message.success(
-        edit.editingId
-          ? t("serverList.updateSuccess")
-          : t("serverList.addSuccess"),
-      );
-      edit.visible = false;
     } catch (e) {
-      if (!e?.errorFields) {
-        message.error(e?.message || t("serverList.operationFailed"));
-      }
+      message.error(e?.message || t("serverList.operationFailed"));
+      return;
     } finally {
       edit.loading = false;
     }
+    if (wasSelected) serverStore.selectedServer = stripForStorage(payload);
+    message.success(
+      current ? t("serverList.updateSuccess") : t("serverList.addSuccess"),
+    );
+    edit.visible = false;
   },
 });
 
-function deleteModal(item) {
-  Modal.confirm({
-    title: t("serverList.deleteTitle"),
-    content: `${t("serverList.deleteContentPrefix")}${
-      item.remark || item.host
-    }${t("serverList.deleteContentSuffix")}`,
-    okType: "danger",
-    okText: t("serverList.deleteOkText"),
-    cancelText: t("serverList.deleteCancelText"),
-    async onOk() {
-      const backup = servers.value;
-      servers.value = servers.value
-        .filter((s) => s._id !== item._id)
-        .map(extendServerItem);
-      try {
-        await persistServers();
-      } catch (e) {
-        // 写入失败要把列表还原，否则界面显示已删除而存储里还在
-        servers.value = backup;
-        message.error(e?.message || t("serverList.operationFailed"));
-        return;
-      }
-      if (
-        serverStore.selectedServer &&
-        extendServerItem(serverStore.selectedServer)._id === item._id
-      ) {
-        serverStore.selectedServer = null;
-      }
-      message.success(t("serverList.deleteSuccess"));
-    },
-  });
-}
+// --- 订阅：每个订阅只替换自己导入的节点，手动添加的和其他订阅的留下 ---
 
-// --- 订阅编辑器 ---
-
-async function openSubscribeEditor() {
-  if (!settingsStore.webBaseURL) {
-    message.warning(t("settings.pacNeedPort"));
-    return;
-  }
-  try {
-    await OpenExternalURL(`${settingsStore.webBaseURL}/subscribe/`);
-  } catch (e) {
-    message.error(e?.message || t("settings.pacOpenFailed"));
-  }
-}
-
-let offServersChanged = null;
-
-onMounted(async () => {
-  await loadServers();
-  proxySchemes.value = await ProxyScheme();
-
-  const appConfig = await AppConfig();
-  offServersChanged = Events.On(appConfig.EventNameServersChanged, loadServers);
+const sub = reactive({
+  visible: false,
+  loading: false,
+  editingId: "",
+  type: "Prism",
+  url: "",
+  remark: "",
 });
 
-onBeforeUnmount(() => {
-  offServersChanged?.();
+function openSubscribe(s = null) {
+  sub.editingId = s?.id ?? "";
+  sub.type = s?.type ?? "Prism";
+  sub.url = s?.url ?? "";
+  sub.remark = s?.remark ?? "";
+  sub.visible = true;
+}
+
+async function importSubscription({ id, type, url }) {
+  const parsed = await ConvertSubscription(url, type);
+  await saveServers([
+    ...servers.value.filter((s) => s.subscriptionId !== id),
+    ...parsed.map((s) => ({ ...s, subscriptionId: id })),
+  ]);
+  dropMissingSelection();
+}
+
+async function submitSubscribe() {
+  const saved = {
+    id: sub.editingId || crypto.randomUUID(),
+    type: sub.type,
+    url: sub.url.trim(),
+    remark: sub.remark.trim(),
+  };
+  if (!saved.url) {
+    message.warning(t("serverList.subscribeURLRequired"));
+    return;
+  }
+  const next = sub.editingId
+    ? subscriptions.value.map((s) => (s.id === saved.id ? saved : s))
+    : [...subscriptions.value, saved];
+  sub.loading = true;
+  try {
+    await importSubscription(saved);
+    await Storage.SetSubscriptions(next);
+    subscriptions.value = next;
+    sub.visible = false;
+    message.success(t("serverList.subscribeImported"));
+  } catch (e) {
+    message.error(e?.message || t("serverList.operationFailed"));
+  } finally {
+    sub.loading = false;
+  }
+}
+
+async function onSubMenu(s, key) {
+  switch (key) {
+    case "edit":
+      openSubscribe(s);
+      return;
+    case "refresh":
+      refreshingId.value = s.id;
+      try {
+        await importSubscription(s);
+        message.success(t("serverList.subscribeImported"));
+      } catch (e) {
+        message.error(e?.message || t("serverList.operationFailed"));
+      } finally {
+        refreshingId.value = "";
+      }
+      return;
+    case "delete":
+      Modal.confirm({
+        title: t("serverList.subscribeDeleteTitle"),
+        content: t("serverList.subscribeDeleteContent"),
+        okType: "danger",
+        okText: t("serverList.deleteOkText"),
+        cancelText: t("serverList.deleteCancelText"),
+        async onOk() {
+          const next = subscriptions.value.filter((x) => x.id !== s.id);
+          try {
+            await saveServers(
+              servers.value.filter((n) => n.subscriptionId !== s.id),
+            );
+            await Storage.SetSubscriptions(next);
+          } catch (e) {
+            message.error(e?.message || t("serverList.operationFailed"));
+            return;
+          }
+          subscriptions.value = next;
+          dropMissingSelection();
+          message.success(t("serverList.deleteSuccess"));
+        },
+      });
+  }
+}
+
+onMounted(async () => {
+  try {
+    servers.value = (await Storage.GetServers()).map(extendServerItem);
+    subscriptions.value = await Storage.GetSubscriptions();
+  } catch {
+    message.error(t("serverList.loadFailed"));
+  }
+  proxySchemes.value = await ProxyScheme();
 });
 </script>
 
@@ -475,67 +557,126 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  border: 1px solid v-bind("token.colorBorderSecondary");
   border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  background: v-bind("token.colorBgContainer");
 
-  :deep(.ant-card-head) {
-    min-height: auto;
-    padding: 0 10px;
-  }
-
-  :deep(.ant-card-head-title) {
-    padding: 10px 0;
-    font-size: 14px;
-  }
-
-  :deep(.ant-card-body) {
-    flex: 1;
-    min-height: 0;
+  .panel-head {
+    flex-shrink: 0;
     display: flex;
-    flex-direction: column;
-    padding: 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 8px 0 14px;
+    border-bottom: 1px solid v-bind("token.colorBorderSecondary");
+    font-size: 14px;
+    font-weight: 600;
   }
 
-  :deep(.ant-list-item-meta-title) {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .panel-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
-  :deep(.ant-list-item-meta-description) {
-    min-width: 0;
-  }
-
-  .card-extra-actions {
+  .panel-head-actions button,
+  .more {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: v-bind("token.colorTextSecondary");
+    font-size: 15px;
+    cursor: pointer;
 
-    .card-extra-btn {
-      width: 28px;
-      height: 28px;
-      padding: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+    &:hover:not(:disabled) {
+      background: v-bind("token.colorFillAlter");
+      color: v-bind("token.colorText");
+    }
 
-      .anticon {
-        font-size: 14px;
-      }
+    &:disabled {
+      color: v-bind("token.colorTextDisabled");
+      cursor: not-allowed;
+    }
 
-      .head-icon {
-        width: 18px;
-        height: 18px;
-        display: block;
-      }
+    // 和 antd 图标一样占 1em；各 SVG 的 viewBox 已裁到图形占框 80%，和 PlusOutlined 一致。
+    .head-icon {
+      width: 1em;
+      height: 1em;
     }
   }
 
   .list {
     flex: 1;
-    margin-bottom: 8px;
-    margin-right: -12px;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
     overflow: hidden auto;
+  }
+
+  .group {
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    background: v-bind("token.colorFillQuaternary");
+  }
+
+  .sub-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px 8px 12px;
+    cursor: pointer;
+
+    .chevron {
+      flex-shrink: 0;
+      font-size: 12px;
+      color: v-bind("token.colorTextSecondary");
+    }
+
+    .sub-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .sub-title,
+    .sub-url {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sub-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .sub-url {
+      margin-top: 2px;
+      font-size: 12px;
+      color: v-bind("token.colorTextSecondary");
+    }
+
+    .sub-count {
+      flex-shrink: 0;
+      font-size: 12px;
+      color: v-bind("token.colorTextSecondary");
+    }
+  }
+
+  .sub-head + :deep(.node),
+  :deep(.node + .node) {
+    border-top: 1px solid v-bind("token.colorBorderSecondary");
   }
 
   .empty {
@@ -544,88 +685,6 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .add-server-btn {
-    flex-shrink: 0;
-  }
-
-  :deep(.ant-list-item) {
-    cursor: pointer;
-    padding: 12px 20px;
-
-    &.active {
-      background: v-bind("token.colorPrimaryBgHover");
-    }
-
-    .server-title-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .server-host {
-      font-weight: 500;
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .latency-inline {
-      flex-shrink: 0;
-      margin-left: 6px;
-      font-weight: 500;
-      font-size: 12px;
-
-      .latency-good {
-        color: #52c41a;
-      }
-
-      .latency-medium {
-        color: #faad14;
-      }
-
-      .latency-bad {
-        color: #ff4d4f;
-      }
-
-      .latency-error {
-        color: #ff4d4f;
-        font-size: 11px;
-      }
-    }
-
-    .selected-icon {
-      color: #1677ff;
-      font-size: 14px;
-    }
-
-    .server-meta {
-      font-size: 12px;
-      color: v-bind("token.colorTextSecondary");
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    .server-protocol,
-    .server-separator {
-      flex-shrink: 0;
-    }
-
-    .server-username {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      display: inline-block;
-      max-width: 100%;
-    }
   }
 }
 </style>

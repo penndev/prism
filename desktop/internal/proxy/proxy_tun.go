@@ -33,8 +33,9 @@ func (p *Proxy) startTunDev() error {
 	if u := p.remoteURL.Load(); u == nil || u.Host == "" {
 		return errors.New(lang.DefaultLang.T("proxy.tun.noNode"))
 	}
+	// 拿不到权限要报错，否则前端开关会停在“已启动”并被记下来。
 	if !tunPermission() {
-		return nil
+		return errors.New(lang.DefaultLang.T("proxy.tun.startFailed"))
 	}
 	p.closeTunDev()
 	dev, err := tun.New(tun.Options{

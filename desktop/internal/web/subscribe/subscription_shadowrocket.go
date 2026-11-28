@@ -2,7 +2,6 @@ package subscribe
 
 import (
 	"desktop/internal/storage"
-	"encoding/base64"
 	"fmt"
 	"net"
 	"net/url"
@@ -10,18 +9,7 @@ import (
 )
 
 func subscriptionParseShadowrocket(text string) ([]storage.ServerEntry, error) {
-	encoded := strings.TrimSpace(text)
-	if encoded == "" {
-		return nil, fmt.Errorf("empty prism subscription")
-	}
-	if m := len(encoded) % 4; m != 0 {
-		encoded += strings.Repeat("=", 4-m)
-	}
-	decoded, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return nil, fmt.Errorf("invalid prism base64: %w", err)
-	}
-	lines := strings.Split(strings.ReplaceAll(string(decoded), "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	servers := make([]storage.ServerEntry, 0, len(lines))
 	for _, line := range lines {
 		u, err := subscriptionParseNodeURL(line)
@@ -74,31 +62,18 @@ func subscriptionParseShadowrocket(text string) ([]storage.ServerEntry, error) {
 }
 
 func subscriptionParseNodeURL(line string) (*url.URL, error) {
-	line = strings.TrimSpace(line)
-	if line == "" {
-		return nil, fmt.Errorf("empty subscription line")
+	scheme, payload, ok := strings.Cut(strings.TrimSpace(line), "://")
+	if !ok {
+		return nil, fmt.Errorf("not a node url")
 	}
-
-	parts := strings.SplitN(line, "://", 2)
-	if len(parts) != 2 {
-		return url.Parse(line)
+	// 常见写法是 scheme://BASE64#备注，备注不在 base64 里，要先拆出来。
+	payload, fragment, hasFragment := strings.Cut(payload, "#")
+	if decoded, ok := decodeBase64(payload); ok {
+		payload = strings.TrimSpace(decoded)
 	}
-
-	scheme := strings.TrimSpace(parts[0])
-	payload := strings.TrimSpace(parts[1])
-	if scheme == "" || payload == "" {
-		return url.Parse(line)
+	rebuilt := scheme + "://" + payload
+	if hasFragment {
+		rebuilt += "#" + fragment
 	}
-
-	encoded := payload
-	if m := len(encoded) % 4; m != 0 {
-		encoded += strings.Repeat("=", 4-m)
-	}
-	decoded, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return url.Parse(line)
-	}
-
-	rebuilt := scheme + "://" + strings.TrimSpace(string(decoded))
 	return url.Parse(rebuilt)
 }

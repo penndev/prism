@@ -79,6 +79,19 @@ func (s *Storage) GetServers() ([]ServerEntry, error) {
 	return normalizeServers(out), nil
 }
 
+// GetSubscriptions 无记录时返回空切片。
+func (s *Storage) GetSubscriptions() ([]Subscription, error) {
+	out := []Subscription{}
+	if _, err := s.getJSON(KeySubscriptions, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Storage) SetSubscriptions(v []Subscription) error {
+	return s.putJSON(KeySubscriptions, v)
+}
+
 // ruleCache 让 CachedRuleConfig 不必每次都开 bbolt 事务，写入时由 SetRuleConfig 刷新。
 var ruleCache atomic.Pointer[RuleConfig]
 

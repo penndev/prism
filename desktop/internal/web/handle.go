@@ -1,6 +1,7 @@
 package web
 
 import (
+	"desktop/build"
 	"desktop/internal/lang"
 	"desktop/internal/storage"
 	"embed"
@@ -45,6 +46,16 @@ func handleAppConfig(w http.ResponseWriter, r *http.Request) {
 
 func handleRoot(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("/"))
+}
+
+func handleLogo(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(build.Icon)
 }
 
 //go:embed all:static/common

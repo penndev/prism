@@ -17,8 +17,6 @@ type appConst struct {
 	LogTypeName_DNS string
 	// 语言切换事件（payload 为语言标识字符串）
 	EventNameLocaleChanged string
-	// 节点列表变更事件（payload 为更新时间戳）
-	EventNameServersChanged string
 	// 服务退出事件
 	EventNameServiceAppQuit string
 }
@@ -28,7 +26,6 @@ var AppConfig = appConst{
 	LogTypeName_LOG:         "logProxyList",
 	LogTypeName_DNS:         "logDnsList",
 	EventNameLocaleChanged:  "localeChanged",
-	EventNameServersChanged: "serversChanged",
 	EventNameServiceAppQuit: "serviceAppQuit",
 }
 

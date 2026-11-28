@@ -27,11 +27,11 @@ export const useSettingsStore = defineStore("settings", {
       startupOnBoot: false,
       enableLogRecording: false,
     },
-    proxyMode: "manual",
+    running: false,
   }),
 
   getters: {
-    /** 本地代理 Web 服务根地址（规则页/订阅页都用它）；端口非法时为空串 */
+    /** 本地代理 Web 服务根地址（规则页用它）；端口非法时为空串 */
     webBaseURL(state) {
       const rawHost = (state.proxy.host || "").trim();
       const host =
@@ -52,7 +52,7 @@ export const useSettingsStore = defineStore("settings", {
           proxy: this.proxy,
           latencyTest: this.latencyTest,
           system: this.system,
-          proxyMode: this.proxyMode,
+          running: this.running,
         });
         if (this.system.language !== appliedLanguage) {
           appliedLanguage = this.system.language;
@@ -98,7 +98,7 @@ export const useSettingsStore = defineStore("settings", {
             ...(storedSettings.system ?? {}),
           };
 
-          this.proxyMode = storedSettings.proxyMode || this.proxyMode;
+          this.running = storedSettings.running === true;
         }
         if (!this.system.language) {
           this.system.language = LANGUAGE_SYSTEM;

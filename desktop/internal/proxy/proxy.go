@@ -2,8 +2,10 @@ package proxy
 
 import (
 	"desktop/internal"
+	"desktop/internal/storage"
 	"desktop/internal/tun"
 	"desktop/internal/web"
+	"desktop/internal/web/subscribe"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -61,6 +63,10 @@ func (p *Proxy) SetStart(host, user, pass string) error {
 	return nil
 }
 
+func (p *Proxy) ConvertSubscription(rawURL, subType string) ([]storage.ServerEntry, error) {
+	return subscribe.Convert(rawURL, subType)
+}
+
 func (p *Proxy) SetRemote(remote string) error {
 	remote = strings.TrimSpace(remote)
 	if remote == "" {
@@ -88,23 +94,17 @@ func (p *Proxy) SetRemote(remote string) error {
 	return nil
 }
 
-func (p *Proxy) SetMode(mode string) error {
-	internal.App.Event.Emit(
-		internal.AppConfig.LogTypeName_STATUS,
-		"mode "+mode,
-	)
-	var err error
-	switch mode {
-	case "tun":
-		err = p.startTunDev()
-	default:
+func (p *Proxy) SetRunning(on bool) error {
+	if !on {
 		p.closeTunDev()
+		return nil
 	}
+	err := p.startTunDev()
 	if err != nil {
 		internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, err.Error())
 		return err
 	}
-	return err
+	return nil
 }
 
 func (p *Proxy) SetStop() {

@@ -2,7 +2,6 @@ package web
 
 import (
 	"desktop/internal/web/rule"
-	"desktop/internal/web/subscribe"
 	"net/http"
 )
 
@@ -18,14 +17,7 @@ func newRouter() *http.ServeMux {
 	router.HandleFunc("/", handleRoot)
 	router.HandleFunc("/api/app-config", handleAppConfig)
 	router.Handle("/common/", http.StripPrefix("/common/", handleCommonFileServer()))
-	// 订阅页面
-	router.HandleFunc("/subscribe", subscribe.HandleSubscribeRedirect)
-	router.HandleFunc("/subscribe/logo.png", subscribe.HandleSubscribeLogo)
-	router.HandleFunc("/subscribe/api/servers", subscribe.HandleServers)
-	router.HandleFunc("/subscribe/api/servers/import", subscribe.HandleImportServers)
-	router.HandleFunc("/subscribe/api/servers/export", subscribe.HandleExportServers)
-	router.HandleFunc("/subscribe/api/subscription/convert", subscribe.HandleSubscriptionConvert)
-	router.Handle("/subscribe/", http.StripPrefix("/subscribe/", subscribe.HandleSubscribeFileServer()))
+	router.HandleFunc("/logo.png", handleLogo)
 	// 规则管理
 	router.HandleFunc("/rule", rule.HandleRuleRedirect)
 	router.Handle("/rule/", http.StripPrefix("/rule/", rule.HandleRuleFileServer()))
