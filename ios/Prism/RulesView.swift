@@ -15,6 +15,12 @@ struct RulesView: View {
                 ) { path.append(.domainRules) }
                 PreferenceDivider()
                 PreferenceRow(
+                    title: store.t("rules_entry_ip"),
+                    value: ipValue,
+                    description: store.t("rules_entry_ip_desc"),
+                ) { path.append(.ipRules) }
+                PreferenceDivider()
+                PreferenceRow(
                     title: store.t("rules_entry_geo"),
                     value: geoValue,
                     description: store.t("rules_entry_geo_desc"),
@@ -28,8 +34,18 @@ struct RulesView: View {
     }
 
     private var domainValue: String {
-        let count = store.rules.domains.filter { isDomainName($0) }.count
+        let count = store.rules.domains.filter {
+            isDomainName($0.components(separatedBy: ",")[0].trimmingCharacters(in: .whitespaces))
+        }.count
         return count == 0 ? store.t("rules_domain_empty") : store.t("rules_domain_count", count)
+    }
+
+    private var ipValue: String {
+        let count = store.rules.ipRules.filter {
+            let cidr = $0.components(separatedBy: ",")[0].components(separatedBy: "/")[0]
+            return parseIP(cidr.trimmingCharacters(in: .whitespaces)) != nil
+        }.count
+        return count == 0 ? store.t("rules_domain_empty") : store.t("rules_ip_count", count)
     }
 
     private var geoValue: String {
@@ -39,7 +55,13 @@ struct RulesView: View {
     }
 }
 
-struct DomainRulesView: View {
+/// 按行编辑的规则页，域名规则和 IP 段规则共用。返回时把整理好的行写回 RuleDraft 里 field 指向的字段。
+struct RuleTextView: View {
+    let titleKey: String
+    let hintKey: String
+    let placeholderKey: String
+    let field: WritableKeyPath<RuleDraft, [String]>
+
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -51,7 +73,7 @@ struct DomainRulesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(store.t("rules_domain_hint"))
+                Text(store.t(hintKey))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
@@ -62,7 +84,7 @@ struct DomainRulesView: View {
                         .padding(8)
                         .scrollContentBackground(.hidden)
                     if text.isEmpty {
-                        Text(store.t("rules_domain_placeholder"))
+                        Text(store.t(placeholderKey))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 16)
@@ -91,7 +113,7 @@ struct DomainRulesView: View {
             .background(Color(.systemGroupedBackground))
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(store.t("rules_domain_title"))
+        .navigationTitle(store.t(titleKey))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
@@ -138,14 +160,14 @@ struct DomainRulesView: View {
             }
         }
         .onAppear {
-            text = store.rules.domains.joined(separator: "\n")
+            text = store.rules[keyPath: field].joined(separator: "\n")
         }
     }
 
     private func saveAndBack() {
         store.updateRules {
             var next = $0
-            next.domains = parseDomainList(text)
+            next[keyPath: field] = parseRuleLines(text)
             return next
         }
         dismiss()
@@ -185,7 +207,7 @@ struct DomainRulesView: View {
     }
 }
 
-private func parseDomainList(_ raw: String) -> [String] {
+private func parseRuleLines(_ raw: String) -> [String] {
     var seen = [String]()
     var set = Set<String>()
     for item in raw.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {

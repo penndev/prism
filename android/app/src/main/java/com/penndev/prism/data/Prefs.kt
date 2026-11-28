@@ -151,6 +151,7 @@ class Prefs(context: Context) {
             val obj = JSONObject(raw)
             val areas = obj.optJSONArray("selectedAreaIds")
             val domainsArr = obj.optJSONArray("domains")
+            val ipArr = obj.optJSONArray("ipRules")
             RuleDraft(
                 selectedAreaIds = buildSet {
                     if (areas != null) {
@@ -166,6 +167,14 @@ class Prefs(context: Context) {
                         for (i in 0 until domainsArr.length()) {
                             val d = domainsArr.optString(i).trim().trim('.').lowercase()
                             if (d.isNotEmpty()) add(d)
+                        }
+                    }
+                },
+                ipRules = buildList {
+                    if (ipArr != null) {
+                        for (i in 0 until ipArr.length()) {
+                            val line = ipArr.optString(i).trim()
+                            if (line.isNotEmpty()) add(line)
                         }
                     }
                 },
@@ -185,6 +194,7 @@ class Prefs(context: Context) {
                     .put("selectedAreaIds", areas)
                     .put("dbUrl", draft.dbUrl)
                     .put("domains", domains)
+                    .put("ipRules", JSONArray(draft.ipRules))
                     .toString(),
             )
             .apply()

@@ -111,8 +111,17 @@ final class Prefs {
     }
 
     func loadRules() -> RuleDraft {
+        Self.decodeRules(rulesRaw())
+    }
+
+    /// 规则的 JSON 原文。隧道扩展每次查询都要看规则，用它判断规则变没变，没变就不重新解析。
+    func rulesRaw() -> String? {
         defaults.synchronize()
-        guard let raw = defaults.string(forKey: Key.rules),
+        return defaults.string(forKey: Key.rules)
+    }
+
+    static func decodeRules(_ raw: String?) -> RuleDraft {
+        guard let raw,
               let data = raw.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return RuleDraft() }
@@ -135,10 +144,15 @@ final class Prefs {
                 .lowercased()
             if !d.isEmpty { domains.append(d) }
         }
+        let ipRules = (obj["ipRules"] as? [Any] ?? []).compactMap { item -> String? in
+            let s = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return s.isEmpty ? nil : s
+        }
         return RuleDraft(
             selectedAreaIds: areaIds,
             dbUrl: obj["dbUrl"] as? String ?? "",
             domains: domains,
+            ipRules: ipRules,
         )
     }
 
@@ -147,6 +161,7 @@ final class Prefs {
             "selectedAreaIds": draft.selectedAreaIds.sorted().map { NSNumber(value: $0) },
             "dbUrl": draft.dbUrl,
             "domains": draft.domains,
+            "ipRules": draft.ipRules,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: obj),
            let raw = String(data: data, encoding: .utf8) {

@@ -117,6 +117,7 @@ struct RuleDraft: Equatable {
     var selectedAreaIds: Set<Int64> = []
     var dbUrl: String = ""
     var domains: [String] = ["google.com"]
+    var ipRules: [String] = []
 }
 
 struct TrafficUi: Equatable {
@@ -156,6 +157,21 @@ func isDomainName(_ value: String) -> Bool {
         if part.isEmpty || part.count > 63 { return false }
         return part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
     }
+}
+
+/// 只解析 IP 字面量，不是 IP 返回 nil。IPv4 映射的 IPv6 地址按 IPv4 返回 4 字节，和 IPv4 规则一起匹配。
+func parseIP(_ s: String) -> [UInt8]? {
+    var v4 = in_addr()
+    if inet_pton(AF_INET, s, &v4) == 1 {
+        return withUnsafeBytes(of: &v4) { Array($0) }
+    }
+    var v6 = in6_addr()
+    guard inet_pton(AF_INET6, s, &v6) == 1 else { return nil }
+    let b = withUnsafeBytes(of: &v6) { Array($0) }
+    if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xff && b[11] == 0xff {
+        return Array(b[12...])
+    }
+    return b
 }
 
 private func encodeUserinfo(_ value: String) -> String {

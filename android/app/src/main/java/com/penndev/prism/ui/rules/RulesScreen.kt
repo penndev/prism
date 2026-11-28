@@ -23,22 +23,32 @@ import com.penndev.prism.R
 import com.penndev.prism.ui.PrismUiState
 import com.penndev.prism.ui.components.PreferenceDivider
 import com.penndev.prism.ui.components.PreferenceRow
+import com.penndev.prism.vpn.VpnController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RulesScreen(
     state: PrismUiState,
     onOpenDomain: () -> Unit,
+    onOpenIp: () -> Unit,
     onOpenGeo: () -> Unit,
 ) {
     val rules = state.rules
-    val domainCount = rules.domains.count { d ->
-        d.isNotEmpty() && android.util.Patterns.DOMAIN_NAME.matcher(d).matches()
+    val domainCount = rules.domains.count { line ->
+        android.util.Patterns.DOMAIN_NAME.matcher(line.substringBefore(',').trim()).matches()
     }
     val domainValue = if (domainCount == 0) {
         stringResource(R.string.rules_domain_empty)
     } else {
         stringResource(R.string.rules_domain_count, domainCount)
+    }
+    val ipCount = rules.ipRules.count { line ->
+        VpnController.parseIp(line.substringBefore(',').substringBefore('/').trim()) != null
+    }
+    val ipValue = if (ipCount == 0) {
+        stringResource(R.string.rules_domain_empty)
+    } else {
+        stringResource(R.string.rules_ip_count, ipCount)
     }
     val geoValue = if (rules.selectedAreaIds.isEmpty()) {
         stringResource(R.string.rules_geo_all_proxy)
@@ -71,6 +81,13 @@ fun RulesScreen(
                     description = stringResource(R.string.rules_entry_domain_desc),
                     value = domainValue,
                     onClick = onOpenDomain,
+                )
+                PreferenceDivider()
+                PreferenceRow(
+                    title = stringResource(R.string.rules_entry_ip),
+                    description = stringResource(R.string.rules_entry_ip_desc),
+                    value = ipValue,
+                    onClick = onOpenIp,
                 )
                 PreferenceDivider()
                 PreferenceRow(

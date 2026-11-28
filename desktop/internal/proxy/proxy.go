@@ -3,9 +3,9 @@ package proxy
 import (
 	"desktop/internal"
 	"desktop/internal/storage"
+	"desktop/internal/subscribe"
 	"desktop/internal/tun"
 	"desktop/internal/web"
-	"desktop/internal/web/subscribe"
 	"net/url"
 	"strings"
 	"sync/atomic"

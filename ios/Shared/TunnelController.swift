@@ -11,12 +11,7 @@ final class TunnelController {
 
     private(set) var running = false
     var session: ServerItem?
-    var fakeDomains: Set<String> = []
-    var rules = RuleDraft() {
-        didSet {
-            fakeDomains = Set(rules.domains.filter { isDomainName($0) })
-        }
-    }
+    var rules = RuleDraft()
 
     private var manager: NETunnelProviderManager?
     private var wantRunning = false

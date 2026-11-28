@@ -211,18 +211,7 @@ class PrismVpnService : VpnService() {
         }
 
         override fun onConnection(network: String?, address: String?, err: String?) {
-            val dest = address.orEmpty()
-            if (dest.isEmpty()) return
-            val net = network.orEmpty()
-            val reason = err.orEmpty()
-            val line = if (reason.isNotEmpty()) {
-                if (net.isEmpty()) "$dest: $reason" else "$net $dest: $reason"
-            } else if (net.isEmpty()) {
-                "proxy $dest"
-            } else {
-                "proxy $net $dest"
-            }
-            VpnController.emitConnection(line)
+            VpnController.emitConnection("${network.orEmpty()} ${address.orEmpty()}: ${err.orEmpty()}")
         }
 
         override fun onDNS(name: String?, qtype: String?, result: String?) {
@@ -234,29 +223,23 @@ class PrismVpnService : VpnService() {
             VpnController.emitDns(line)
         }
 
-        override fun needFake(name: String?): Boolean {
-            val host = name.orEmpty().trim('.').lowercase()
-            if (host.isEmpty()) return false
-            val domains = VpnController.fakeDomains
-            if (domains.isEmpty()) return false
-            var n = host
-            while (n.isNotEmpty()) {
-                if (n in domains) return true
-                val i = n.indexOf('.')
-                if (i < 0) return false
-                n = n.substring(i + 1)
-            }
-            return false
-        }
+        // 任何动作的域名都要回假 IP，Go 才能把连接换回域名交给 route。
+        override fun needFake(name: String?): Boolean = VpnController.matchDomain(name.orEmpty()) != null
 
-        override fun useProxy(network: String?, address: String?): Boolean {
+        // 依次看域名规则、IP 段规则，都没命中再按地域。目标是域名时 IP 段规则不会命中，不为此额外解析域名。
+        override fun route(network: String?, address: String?): Long {
             val dest = address.orEmpty()
-            val use = shouldProxy(dest)
-            val tag = if (use) "proxy" else "direct"
-            val net = network.orEmpty()
-            val line = if (net.isEmpty()) "$tag $dest" else "$tag $net $dest"
-            if (dest.isNotEmpty()) VpnController.emitConnection(line)
-            return use
+            val host = dest.substringBeforeLast(':').removeSurrounding("[", "]")
+            val route = VpnController.matchDomain(host)
+                ?: VpnController.matchIp(host)
+                ?: if (shouldProxy(dest)) Engine.RouteProxy else Engine.RouteDirect
+            val tag = when (route) {
+                Engine.RouteDirect -> "direct"
+                Engine.RouteReject -> "reject"
+                else -> "proxy"
+            }
+            VpnController.emitConnection("$tag ${network.orEmpty()} $dest")
+            return route
         }
 
         override fun onProxyRead(n: Long) {

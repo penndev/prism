@@ -36,8 +36,8 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	// 加载域名规则
-	rule.LoadDomains()
+	// 加载域名规则和 IP 段规则
+	rule.LoadRules()
 	// -
 	localProxy := proxy.New()
 	app, err := internal.SetUPApp([]application.Service{

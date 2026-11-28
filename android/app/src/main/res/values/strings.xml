@@ -105,11 +105,11 @@
     <string name="rules_title">Rules</string>
     <string name="rules_section">Rules</string>
     <string name="rules_entry_domain">Domain rules</string>
-    <string name="rules_entry_domain_desc">Proxy the listed domains</string>
+    <string name="rules_entry_domain_desc">Proxy, direct or block by domain</string>
     <string name="rules_entry_geo">Geo rules</string>
     <string name="rules_entry_geo_desc">Choose direct or proxy by region</string>
     <string name="rules_domain_title">Domain rules</string>
-    <string name="rules_domain_hint">One domain per line, including subdomains. google.com also matches www.google.com.</string>
+    <string name="rules_domain_hint">One domain per line, proxied by default. Append ,DIRECT to connect directly, ,REJECT to block, or ,PROXY to proxy. Subdomains match too: google.com also matches www.google.com.</string>
     <string name="rules_domain_import_url">Import from link</string>
     <string name="rules_domain_placeholder">google.com</string>
     <string name="rules_domain_url_placeholder">https://…</string>
@@ -118,6 +118,12 @@
     <string name="rules_domain_fetch_error">Could not fetch the list</string>
     <string name="rules_domain_count">%1$d domains</string>
     <string name="rules_domain_empty">None</string>
+    <string name="rules_entry_ip">IP rules</string>
+    <string name="rules_entry_ip_desc">Proxy, direct or block by IP range</string>
+    <string name="rules_ip_title">IP rules</string>
+    <string name="rules_ip_hint">One range per line, such as 91.108.16.0/22, or a single IP. Proxied by default; actions work like domain rules, and narrower ranges win. Only applies to connections made directly to an IP.</string>
+    <string name="rules_ip_placeholder">91.108.16.0/22</string>
+    <string name="rules_ip_count">%1$d ranges</string>
     <string name="rules_geo_title">Geo rules</string>
     <string name="rules_geo_desc">Checked regions go direct. Unchecked regions use the proxy. With no IP database, everything uses the proxy.</string>
     <string name="rules_geo_all_proxy">All proxy</string>

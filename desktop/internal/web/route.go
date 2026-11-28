@@ -14,18 +14,17 @@ func Route(w http.ResponseWriter, r *http.Request) {
 
 func newRouter() *http.ServeMux {
 	router := http.NewServeMux()
-	router.HandleFunc("/", handleRoot)
-	router.HandleFunc("/api/app-config", handleAppConfig)
-	router.Handle("/common/", http.StripPrefix("/common/", handleCommonFileServer()))
-	router.HandleFunc("/logo.png", handleLogo)
+	router.HandleFunc("GET /api/app-config", handleAppConfig)
+	router.HandleFunc("GET /logo.png", handleLogo)
 	// 规则管理
-	router.HandleFunc("/rule", rule.HandleRuleRedirect)
-	router.Handle("/rule/", http.StripPrefix("/rule/", rule.HandleRuleFileServer()))
-	router.HandleFunc("/rule/api/config", rule.HandleRuleConfig)
-	router.HandleFunc("/rule/api/areas", rule.HandleRuleAreas)
-	router.HandleFunc("/rule/api/db", rule.HandleRuleDB)
-	router.HandleFunc("/rule/api/db/download", rule.HandleRuleDBDownload)
-	router.HandleFunc("/rule/api/db/upload", rule.HandleRuleDBUpload)
-	router.HandleFunc("/rule/api/fetch", rule.HandleRuleFetchText)
+	router.Handle("GET /rule/", http.StripPrefix("/rule/", rule.Static()))
+	router.HandleFunc("GET /rule/api/config", rule.GetConfig)
+	router.HandleFunc("PUT /rule/api/config", rule.PutConfig)
+	router.HandleFunc("GET /rule/api/areas", rule.GetAreas)
+	router.HandleFunc("GET /rule/api/db", rule.GetDB)
+	router.HandleFunc("DELETE /rule/api/db", rule.DeleteDB)
+	router.HandleFunc("POST /rule/api/db/download", rule.DownloadDB)
+	router.HandleFunc("POST /rule/api/db/upload", rule.UploadDB)
+	router.HandleFunc("POST /rule/api/fetch", rule.FetchText)
 	return router
 }

@@ -2,7 +2,7 @@
 
 本目录放预编译 `engine.aar`。Go 源码在仓库根目录的 `engine/`，说明见 `engine/README.md`。`engine_android.go` 带 `//go:build android`。Android 工程直接依赖 AAR，不在 Gradle 里编 Go。包名是 `com.penndev.prism.engine`。
 
-Go 把 gVisor 挂到 VPN 的 TUN fd 上，转发 TCP/UDP。UDP/53 一律在本地交给 fakeip：`needFake` 为真时回假 IP（`198.18.0.0/15`），之后连到这个假 IP 会换回域名再走代理；为假时把查询转到 `upstream`。其余连接由 `useProxy` 决定走代理还是直连。`ipregion.db` 由 Go 打开和查询，Kotlin 在 `useProxy` 里拿查到的地域链和已勾选的地域比对。模式、勾选的地域和域名表都在应用侧，Go 不保存这些配置。
+Go 把 gVisor 挂到 VPN 的 TUN fd 上，转发 TCP/UDP。UDP/53 一律在本地交给 fakeip：`needFake` 为真时回假 IP（`198.18.0.0/15`），之后连到这个假 IP 会换回域名；为假时把查询转到 `upstream`。每条连接都由 `route` 决定走代理、直连还是拒绝。`ipregion.db` 由 Go 打开和查询，Kotlin 在 `route` 里先看域名规则，没命中再拿查到的地域链和已勾选的地域比对。模式、勾选的地域和域名表都在应用侧，Go 不保存这些配置。
 
 `start` 成功后 fd 归 Go；失败时 Java 用 `ParcelFileDescriptor.adoptFd(fd).close()`。`stop` 会关掉 fd，并且会阻塞到 gVisor 的收包协程退出，不要放在主线程。出站 socket 必须 `protect`，否则会绕回隧道。未 fake 的 DNS 直连 `upstream`，不要对 fakeip 调用 `SetHandleConnect`。
 
@@ -47,10 +47,10 @@ Java 实现，Go 在转发时回调。
 | 方法                                   | 作用                                                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `protect(fd)`                        | 包一层 `VpnService.protect`，让这条出站 socket 不进隧道。返回 `false` 时这次拨号失败。                                                       |
-| `needFake(name)`                     | 每个 DNS 名问一次。返回 `true` 则回假 IP，随后该连接按域名走代理，不再问 `useProxy`。返回 `false` 则把查询转到 `upstream`。域名表在 Java。                      |
-| `useProxy(network, address)`         | 非假 IP 的连接问一次。返回 `true` 走代理，`false` 直连。应用用 `Engine.lookup` 查 `ipregion.db` 拿地域链（叶 → 父）和已保存的地域 ID 比对，并在这里打连接日志，例如 `proxy tcp 1.2.3.4:443`。 |
+| `needFake(name)`                     | 每个 DNS 名问一次。域名表里的域名（不论动作）要返回 `true`，回假 IP，随后连接换回域名再问 `route`。返回 `false` 则把查询转到 `upstream`。域名表在 Java。 |
+| `route(network, address)`            | 每条连接问一次，假 IP 已换回域名。返回 `Engine.RouteProxy` 走代理、`Engine.RouteDirect` 直连、`Engine.RouteReject` 关掉连接，其它值按代理。直连域名经 `upstream` 解析。应用先看域名规则，没命中再用 `Engine.lookup` 查地域链（叶 → 父）和已保存的地域 ID 比对，并在这里打连接日志，例如 `proxy tcp 1.2.3.4:443`。 |
 | `onStatus(line)`                     | relay panic 等状态。                                                                                                   |
-| `onConnection(network, address, err)` | 假 IP 改写后的连接，以及直连或代理失败。`err` 为空是记下这次连接，非空是失败原因。                                                               |
+| `onConnection(network, address, err)` | 直连或代理失败，或者假 IP 查不到域名，`err` 是失败原因。                                                               |
 | `onDNS(name, qtype, result)`         | 一条 DNS 查询的名字、类型和结果。                                                                                                |
 | `onProxyRead(n)` / `onProxyWrite(n)` | 代理路径上的读、写字节增量。直连不计入。                                                                                                 |
 

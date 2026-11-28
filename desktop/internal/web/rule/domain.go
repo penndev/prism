@@ -11,73 +11,83 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+	"github.com/penndev/prism/engine"
 	"github.com/penndev/prism/fakeip"
 )
 
-var domainSet = map[string]struct{}{}
+// domainRoutes 是域名到 engine.RouteXxx 的映射。
+var domainRoutes = map[string]int{}
 var domainMu sync.RWMutex
 
+// setDomainMap 解析 "域名[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
 func setDomainMap(text string) {
-	next := make(map[string]struct{})
+	next := make(map[string]int)
 	for _, line := range strings.Split(text, "\n") {
-		d := strings.ToLower(strings.TrimSpace(line))
-		d = strings.TrimPrefix(d, ".")
+		d, action, _ := strings.Cut(strings.TrimSpace(line), ",")
+		d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), ".")
 		if d == "" || strings.HasPrefix(d, "!") {
 			continue
 		}
 		if _, ok := dns.IsDomainName(d); !ok {
 			continue
 		}
-		next[d] = struct{}{}
+		next[d] = parseAction(action)
 	}
 	domainMu.Lock()
-	domainSet = next
+	domainRoutes = next
 	domainMu.Unlock()
 }
 
-// matchDomain 判断域名或它的任一父域是否在规则表里。
-func matchDomain(name string) bool {
-	domainMu.RLock()
-	defer domainMu.RUnlock()
-	if name == "" || len(domainSet) == 0 {
-		return false
+// parseAction 把规则行逗号后的动作转成 engine.RouteXxx，缺省或写错都按代理。
+func parseAction(action string) int {
+	switch strings.ToUpper(strings.TrimSpace(action)) {
+	case "DIRECT":
+		return engine.RouteDirect
+	case "REJECT":
+		return engine.RouteReject
+	default:
+		return engine.RouteProxy
 	}
-	for name != "" {
-		if _, ok := domainSet[name]; ok {
-			return true
-		}
-		i := strings.IndexByte(name, '.')
-		if i < 0 {
-			return false
-		}
-		name = name[i+1:]
-	}
-	return false
 }
 
-func LoadDomains() {
-	// 无条件注册：matchDomain 读的是 domainSet，规则页保存时只会更新 domainSet。
+// MatchDomain 按域名自身、再逐级父域查规则表，返回命中的动作。
+func MatchDomain(name string) (int, bool) {
+	domainMu.RLock()
+	defer domainMu.RUnlock()
+	for name != "" {
+		if route, ok := domainRoutes[name]; ok {
+			return route, true
+		}
+		_, parent, ok := strings.Cut(name, ".")
+		if !ok {
+			break
+		}
+		name = parent
+	}
+	return 0, false
+}
+
+// LoadRules 启动时把存储里的域名规则和 IP 段规则载入内存。
+func LoadRules() {
+	// 无条件注册：MatchDomain 读的是 domainRoutes，规则页保存时只会更新 domainRoutes。
 	// 放在下面的提前 return 之后的话，首次运行（还没存过规则配置）就永远不会注册，
 	// 本次运行内加的域名要重启才生效。
-	fakeip.SetNeedFake(matchDomain)
+	// 任何动作的域名都要回假 IP，Relay 才能把连接换回域名交给 Route。
+	fakeip.SetNeedFake(func(name string) bool {
+		_, ok := MatchDomain(name)
+		return ok
+	})
 
-	st := storage.DefaultStorage
-	if st == nil {
-		return
-	}
-	cfg, err := st.GetRuleConfig()
+	cfg, err := storage.DefaultStorage.GetRuleConfig()
 	if err != nil || cfg == nil {
-		setDomainMap("")
 		return
 	}
 	setDomainMap(cfg.Domains)
+	setIPRules(cfg.IPRules)
 }
 
-func HandleRuleFetchText(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
+// FetchText 替规则页拉远程域名列表，浏览器直接跨域拉不到。
+func FetchText(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		URL string `json:"url"`
 	}
@@ -112,7 +122,5 @@ func HandleRuleFetchText(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "fetch failed", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]string{"text": text})
+	writeJSON(w, map[string]string{"text": text})
 }

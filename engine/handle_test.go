@@ -22,9 +22,89 @@ func (h *dnsLogHook) OnDNS(name, qtype, result string) {
 	h.qtype = qtype
 	h.result = result
 }
-func (h *dnsLogHook) UseProxy(string, string) bool { return false }
-func (h *dnsLogHook) OnProxyRead(int64)            {}
-func (h *dnsLogHook) OnProxyWrite(int64)           {}
+func (h *dnsLogHook) Route(string, string) int { return RouteDirect }
+func (h *dnsLogHook) OnProxyRead(int64)        {}
+func (h *dnsLogHook) OnProxyWrite(int64)       {}
+
+type routeHook struct {
+	dnsLogHook
+	route   int
+	address string
+}
+
+func (h *routeHook) Route(_, address string) int {
+	h.address = address
+	return h.route
+}
+
+func TestRelayRoutesFakeIPByDomain(t *testing.T) {
+	fakeip.SetNeedFake(func(string) bool { return true })
+	t.Cleanup(func() { fakeip.SetNeedFake(nil) })
+
+	request := new(dns.Msg)
+	request.SetQuestion("example.com.", dns.TypeA)
+	query, err := request.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	packed, err := fakeip.Answer(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := new(dns.Msg)
+	if err := response.Unpack(packed); err != nil {
+		t.Fatal(err)
+	}
+	fake := net.JoinHostPort(response.Answer[0].(*dns.A).A.String(), "443")
+
+	for _, tc := range []struct {
+		route int
+		want  string
+	}{
+		{RouteProxy, "proxy"},
+		{RouteDirect, "direct"},
+		{RouteReject, ""},
+	} {
+		used := ""
+		connectAs := func(name string) func(net.Conn, string, string) error {
+			return func(conn net.Conn, _, address string) error {
+				used = name
+				if address != "example.com:443" {
+					t.Errorf("%s dialed %q", name, address)
+				}
+				return conn.Close()
+			}
+		}
+		hook := &routeHook{route: tc.route}
+		client, server := net.Pipe()
+		if err := Relay(connectAs("proxy"), connectAs("direct"), hook, server, "tcp", fake); err != nil {
+			t.Fatal(err)
+		}
+		_ = client.Close()
+		if hook.address != "example.com:443" {
+			t.Errorf("route %d: Route got %q", tc.route, hook.address)
+		}
+		if used != tc.want {
+			t.Errorf("route %d: used %q, want %q", tc.route, used, tc.want)
+		}
+	}
+}
+
+func TestRelayRejectsUnknownFakeIP(t *testing.T) {
+	dial := func(conn net.Conn, _, address string) error {
+		t.Errorf("dialed %q", address)
+		return conn.Close()
+	}
+	hook := &routeHook{route: RouteProxy}
+	client, server := net.Pipe()
+	defer client.Close()
+	if err := Relay(dial, dial, hook, server, "tcp", "198.19.255.254:443"); err == nil {
+		t.Fatal("want error")
+	}
+	if hook.address != "" {
+		t.Errorf("Route called with %q", hook.address)
+	}
+}
 
 func TestRelayDNSLogsSynthesizedAnswer(t *testing.T) {
 	fakeip.SetNeedFake(func(string) bool { return true })

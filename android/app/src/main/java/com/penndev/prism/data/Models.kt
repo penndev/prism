@@ -65,6 +65,7 @@ data class RuleDraft(
     val selectedAreaIds: Set<Long> = emptySet(),
     val dbUrl: String = "",
     val domains: List<String> = listOf("google.com"),
+    val ipRules: List<String> = emptyList(),
 )
 
 data class TrafficUi(

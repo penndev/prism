@@ -36,8 +36,7 @@ type SystemSettings struct {
 }
 
 // ServerEntry 与前端服务器列表项一致（不含运行时延迟字段）。
-// 身份由 protocol/账号/host 派生（前端的 _id），所以这四项相同的记录视为同一个节点，
-// 新增和编辑时前端会拒绝保存重复项。
+// 不去重：同一个节点可以出现在多个订阅里，各存一份。
 type ServerEntry struct {
 	Host     string `json:"host"`
 	Remark   string `json:"remark"`
@@ -87,6 +86,8 @@ type RuleConfig struct {
 	AreaIDs []uint32 `json:"areaIds"`
 	// Domains 域名规则原文（按行）。空字符串表示域名规则暂不生效。
 	Domains string `json:"domains"`
+	// IPRules IP 段规则原文（按行），格式 "网段[,动作]"。只匹配目标是 IP 的连接。
+	IPRules string `json:"ipRules"`
 }
 
 const (

@@ -21,10 +21,11 @@ import (
 )
 
 // Handler is implemented on the iOS side (app or Packet Tunnel).
-// NeedFake is called from fakeip for each DNS name; Swift owns the domain list.
-// UseProxy decides direct vs proxy. Swift writes the connection log there
-// from network and address. OnConnection is the fake-IP path, which does not
-// call UseProxy. OnStatus and OnDNS carry the other two logs. Swift calls Lookup for the area chain
+// NeedFake is called from fakeip for each DNS name; it must return true for every
+// domain in the rule list (any action), so Route later sees the domain instead of an IP.
+// Route returns RouteProxy / RouteDirect / RouteReject. Swift writes the connection log there
+// from network and address. OnConnection only reports failures.
+// OnStatus and OnDNS carry the other two logs. Swift calls Lookup for the area chain
 // (leaf → parent) and matches saved area IDs.
 // OnProxyRead / OnProxyWrite report proxy-path Read/Write byte counts.
 // WritePacket delivers outbound packets to packetFlow.
@@ -34,7 +35,7 @@ type Handler interface {
 	OnConnection(network, address, err string)
 	OnDNS(name, qtype, result string)
 	NeedFake(name string) bool
-	UseProxy(network, address string) bool
+	Route(network, address string) int
 	OnProxyRead(n int64)
 	OnProxyWrite(n int64)
 	WritePacket(blob []byte)

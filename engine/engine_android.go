@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/url"
@@ -37,10 +38,11 @@ var (
 
 // Handler is implemented on the Android side.
 // Protect must wrap VpnService.protect.
-// NeedFake is called from fakeip for each DNS name; Java owns the domain list.
-// UseProxy decides direct vs proxy. Kotlin writes the connection log there
-// from network and address. OnConnection is the fake-IP path, which does not
-// call UseProxy. OnStatus and OnDNS carry the other two logs. The app calls Lookup for the area chain
+// NeedFake is called from fakeip for each DNS name; it must return true for every
+// domain in the rule list (any action), so Route later sees the domain instead of an IP.
+// Route returns RouteProxy / RouteDirect / RouteReject. Kotlin writes the connection log there
+// from network and address. OnConnection only reports failures.
+// OnStatus and OnDNS carry the other two logs. The app calls Lookup for the area chain
 // (leaf → parent) and matches saved area IDs.
 // OnProxyRead / OnProxyWrite report proxy-path Read/Write byte counts.
 type Handler interface {
@@ -49,7 +51,7 @@ type Handler interface {
 	OnConnection(network, address, err string)
 	OnDNS(name, qtype, result string)
 	NeedFake(name string) bool
-	UseProxy(network, address string) bool
+	Route(network, address string) int
 	OnProxyRead(n int64)
 	OnProxyWrite(n int64)
 }
@@ -65,7 +67,7 @@ type Options struct {
 }
 
 // Start attaches gVisor to a TUN fd and forwards TCP/UDP using options.Proxy.
-// Handler.UseProxy decides direct vs proxy per destination.
+// Handler.Route decides proxy / direct / reject per destination.
 // mtu <= 0 uses 1500. Handler.Protect must wrap VpnService.protect.
 func Start(options *Options) error {
 	lifecycleMu.Lock()
@@ -102,6 +104,18 @@ func Start(options *Options) error {
 		return err
 	}
 
+	// upstream 为空（比如 IPv6-only 网络下取不到 IPv4 DNS）时 SetUpstream 会早退，
+	// 沿用上一次连接留下的值，所以这里显式回落到默认值。
+	upstream := options.Upstream
+	if strings.TrimSpace(upstream) == "" {
+		upstream = fakeip.DefaultUpstream
+	}
+	fakeip.SetUpstream(upstream)
+	dnsServer := upstream
+	if _, _, err := net.SplitHostPort(dnsServer); err != nil {
+		dnsServer = net.JoinHostPort(dnsServer, "53")
+	}
+
 	originalTCP, originalUDP = dialer.TCPDialer, dialer.UDPDialer
 	protectedDialer := &net.Dialer{Control: func(network, address string, rawConn syscall.RawConn) error {
 		var protectErr error
@@ -114,15 +128,14 @@ func Start(options *Options) error {
 		}
 		return protectErr
 	}}
-	dialer.TCPDialer, dialer.UDPDialer = protectedDialer, protectedDialer
-
-	// upstream 为空（比如 IPv6-only 网络下取不到 IPv4 DNS）时 SetUpstream 会早退，
-	// 沿用上一次连接留下的值，所以这里显式回落到默认值。
-	upstream := options.Upstream
-	if strings.TrimSpace(upstream) == "" {
-		upstream = fakeip.DefaultUpstream
+	// 系统解析会走进 VPN 被 fakeip 接管，DIRECT 域名拿到的是假 IP。直连时改问 VPN 前的系统 DNS。
+	protectedDialer.Resolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return protectedDialer.DialContext(ctx, network, dnsServer)
+		},
 	}
-	fakeip.SetUpstream(upstream)
+	dialer.TCPDialer, dialer.UDPDialer = protectedDialer, protectedDialer
 	fakeip.SetNeedFake(handler.NeedFake)
 
 	forwardingStack, err := stack.New(stack.Option{

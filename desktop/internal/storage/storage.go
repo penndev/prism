@@ -51,19 +51,7 @@ func (s *Storage) SetServers(servers []ServerEntry) error {
 	if servers == nil {
 		servers = []ServerEntry{}
 	}
-	normalized := normalizeServers(servers)
-	seen := make(map[string]struct{}, len(normalized))
-	out := make([]ServerEntry, 0, len(normalized))
-	for _, v := range normalized {
-		// 和前端 _id 同一套身份：协议+账号+地址相同就是同一条，后写的丢掉。
-		key := v.Protocol + "://" + v.Username + ":" + v.Password + "@" + v.Host
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, v)
-	}
-	return s.putJSON(KeyServers, out)
+	return s.putJSON(KeyServers, normalizeServers(servers))
 }
 
 // GetServers 无记录时返回空切片。

@@ -124,16 +124,103 @@ private func packetBlob(_ packets: [Data]) -> Data {
     return blob
 }
 
+/// 解析好的规则。规则行是 "域名或网段[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
+private struct Rules {
+    let raw: String?
+    let draft: RuleDraft
+    var domains: [String: Int] = [:]
+    // IP 段按掩码清零后的字节加掩码长度做 key，查询时按出现过的掩码长度从长到短各查一次，
+    // 耗时和规则条数无关，且更具体的网段优先。
+    var ipRoutes: [[UInt8]: Int] = [:]
+    var ipBits: [Int] = []
+
+    init(raw: String?) {
+        self.raw = raw
+        draft = Prefs.decodeRules(raw)
+        for line in draft.domains {
+            let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+            let domain = parts[0].trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased()
+            if isDomainName(domain) { domains[domain] = parseAction(parts) }
+        }
+        // 不带掩码的单个 IP 按 /32 或 /128，解析不了的行忽略。
+        var bits = Set<Int>()
+        for line in draft.ipRules {
+            let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+            let cidr = parts[0].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let addr = parseIP(cidr[0].trimmingCharacters(in: .whitespaces)) else { continue }
+            var n = addr.count * 8
+            if cidr.count > 1 {
+                guard let v = Int(cidr[1].trimmingCharacters(in: .whitespaces)), (0...n).contains(v) else { continue }
+                n = v
+            }
+            ipRoutes[ipKey(addr, n)] = parseAction(parts)
+            bits.insert(n)
+        }
+        ipBits = bits.sorted(by: >)
+    }
+
+    /// 按域名自身、再逐级父域查，没命中返回 nil。
+    func matchDomain(_ name: String) -> Int? {
+        var host = name.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        while !host.isEmpty {
+            if let route = domains[host] { return route }
+            guard let i = host.firstIndex(of: ".") else { return nil }
+            host = String(host[host.index(after: i)...])
+        }
+        return nil
+    }
+
+    /// host 不是 IP（是域名）时返回 nil。
+    func matchIP(_ host: String) -> Int? {
+        guard let addr = parseIP(host) else { return nil }
+        for n in ipBits where n <= addr.count * 8 {
+            if let route = ipRoutes[ipKey(addr, n)] { return route }
+        }
+        return nil
+    }
+}
+
+private func parseAction(_ parts: [Substring]) -> Int {
+    switch parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces).uppercased() : "" {
+    case "DIRECT": return EngineRouteDirect
+    case "REJECT": return EngineRouteReject
+    default: return EngineRouteProxy
+    }
+}
+
+private func ipKey(_ addr: [UInt8], _ bits: Int) -> [UInt8] {
+    var key = addr.indices.map { i -> UInt8 in
+        let keep = min(max(bits - i * 8, 0), 8)
+        return addr[i] & UInt8(truncatingIfNeeded: 0xff << (8 - keep))
+    }
+    key.append(UInt8(bits))
+    return key
+}
+
 private final class TunnelHandler: NSObject, EngineHandlerProtocol {
     private let flow: NEPacketTunnelFlow
     private let dbLock = NSLock()
     private var dbStamp: Date? = .distantPast
+    private let rulesLock = NSLock()
+    private var cachedRules: Rules?
 
     init(flow: NEPacketTunnelFlow) {
         self.flow = flow
     }
 
-    /// 库文件修改时间变了就重新打开。useProxy 会在多个 Go 线程上并发调用，只让一个去打开。
+    /// needFake / route 在多个 Go 线程上并发调用，每次 DNS 查询和连接都要用。
+    /// 规则在 App 里改，扩展收不到通知，所以每次比一下原文，变了才重新解析。
+    private func currentRules() -> Rules {
+        let raw = Prefs().rulesRaw()
+        rulesLock.lock()
+        defer { rulesLock.unlock() }
+        if let cached = cachedRules, cached.raw == raw { return cached }
+        let rules = Rules(raw: raw)
+        cachedRules = rules
+        return rules
+    }
+
+    /// 库文件修改时间变了就重新打开。route 会在多个 Go 线程上并发调用，只让一个去打开。
     /// 打开失败把标记退回，下次连接再试。
     func ensureDb() {
         let attrs = try? FileManager.default.attributesOfItem(atPath: ipregionFile().path)
@@ -158,17 +245,7 @@ private final class TunnelHandler: NSObject, EngineHandlerProtocol {
     }
 
     func onConnection(_ network: String?, address: String?, err: String?) {
-        let address = address ?? ""
-        let network = network ?? ""
-        let err = err ?? ""
-        if address.isEmpty { return }
-        if !err.isEmpty {
-            let head = network.isEmpty ? address : "\(network) \(address)"
-            TunnelBridge.appendConnection("\(head): \(err)")
-            return
-        }
-        let line = network.isEmpty ? "proxy \(address)" : "proxy \(network) \(address)"
-        TunnelBridge.appendConnection(line)
+        TunnelBridge.appendConnection("\(network ?? "") \(address ?? ""): \(err ?? "")")
     }
 
     func onDNS(_ name: String?, qtype: String?, result: String?) {
@@ -181,38 +258,34 @@ private final class TunnelHandler: NSObject, EngineHandlerProtocol {
         TunnelBridge.appendDns(line)
     }
 
+    // 任何动作的域名都要回假 IP，Go 才能把连接换回域名交给 route。
     func needFake(_ name: String?) -> Bool {
-        var host = (name ?? "").trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-        if host.isEmpty { return false }
-        let domains = Prefs().loadRules().domains.filter { isDomainName($0) }
-        if domains.isEmpty { return false }
-        let set = Set(domains)
-        while !host.isEmpty {
-            if set.contains(host) { return true }
-            guard let i = host.firstIndex(of: ".") else { return false }
-            host = String(host[host.index(after: i)...])
-        }
-        return false
+        currentRules().matchDomain(name ?? "") != nil
     }
 
-    func useProxy(_ network: String?, address: String?) -> Bool {
+    // 依次看域名规则、IP 段规则，都没命中再按地域：没库或没勾选时走代理，勾选的地区直连。
+    // 目标是域名时 IP 段规则不会命中，不为此额外解析域名。
+    func route(_ network: String?, address: String?) -> Int {
         let address = address ?? ""
-        let network = network ?? ""
-        let rules = Prefs().loadRules()
-        // 没库或没勾选：不做地域判断，走代理。勾选的地区直连。
-        let use: Bool
-        if !rules.selectedAreaIds.isEmpty && FileManager.default.fileExists(atPath: ipregionFile().path) {
+        let rules = currentRules()
+        let areaIds = rules.draft.selectedAreaIds
+        var route = EngineRouteProxy
+        let host = (address.lastIndex(of: ":").map { String(address[..<$0]) } ?? address)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if let r = rules.matchDomain(host) ?? rules.matchIP(host) {
+            route = r
+        } else if !areaIds.isEmpty && FileManager.default.fileExists(atPath: ipregionFile().path) {
             ensureDb()
-            use = !inSelectedAreas(ipregionLookupIds(address), rules.selectedAreaIds)
-        } else {
-            use = true
+            if inSelectedAreas(ipregionLookupIds(address), areaIds) { route = EngineRouteDirect }
         }
-        if !address.isEmpty {
-            let tag = use ? "proxy" : "direct"
-            let line = network.isEmpty ? "\(tag) \(address)" : "\(tag) \(network) \(address)"
-            TunnelBridge.appendConnection(line)
+        let tag: String
+        switch route {
+        case EngineRouteDirect: tag = "direct"
+        case EngineRouteReject: tag = "reject"
+        default: tag = "proxy"
         }
-        return use
+        TunnelBridge.appendConnection("\(tag) \(network ?? "") \(address)")
+        return route
     }
 
     func onProxyRead(_ n: Int64) {

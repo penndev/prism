@@ -55,8 +55,8 @@
     <div class="list" v-if="servers.length > 0 || subscriptions.length > 0">
       <div v-if="groups.has('')" class="group">
         <node-row
-          v-for="item in groups.get('')"
-          :key="item._id"
+          v-for="(item, i) in groups.get('')"
+          :key="i"
           :item="item"
           :active="item._id === selectedId"
           @pick="serverStore.selectedServer = stripForStorage(item)"
@@ -102,8 +102,8 @@
         </div>
         <template v-if="!collapsed.has(s.id)">
           <node-row
-            v-for="item in groups.get(s.id)"
-            :key="item._id"
+            v-for="(item, i) in groups.get(s.id)"
+            :key="i"
             :item="item"
             :active="item._id === selectedId"
             @pick="serverStore.selectedServer = stripForStorage(item)"
@@ -120,7 +120,7 @@
     <a-modal
       v-model:open="edit.visible"
       :title="
-        edit.editingId ? t('serverList.editTitle') : t('serverList.addTitle')
+        edit.editing ? t('serverList.editTitle') : t('serverList.addTitle')
       "
       :confirm-loading="edit.loading"
       @ok="edit.submit"
@@ -339,7 +339,7 @@ function onRowMenu(item, key) {
         cancelText: t("serverList.deleteCancelText"),
         async onOk() {
           try {
-            await saveServers(servers.value.filter((s) => s._id !== item._id));
+            await saveServers(servers.value.filter((s) => s !== item));
           } catch (e) {
             message.error(e?.message || t("serverList.operationFailed"));
             return;
@@ -356,7 +356,8 @@ function onRowMenu(item, key) {
 const edit = reactive({
   visible: false,
   loading: false,
-  editingId: "",
+  // 正在编辑的那一行。节点允许重复，不能按 _id 找行。
+  editing: null,
   form: {
     host: "",
     remark: "",
@@ -383,7 +384,7 @@ const edit = reactive({
   },
 
   open(server = null) {
-    edit.editingId = server?._id ?? "";
+    edit.editing = server;
     edit.form.host = server?.host ?? "";
     edit.form.remark = server?.remark ?? "";
     edit.form.username = server?.username ?? "";
@@ -398,7 +399,7 @@ const edit = reactive({
     } catch {
       return;
     }
-    const current = servers.value.find((s) => s._id === edit.editingId);
+    const current = edit.editing;
     const payload = extendServerItem({
       host: edit.form.host.trim(),
       remark: edit.form.remark.trim(),
@@ -410,17 +411,7 @@ const edit = reactive({
         : {}),
     });
 
-    // _id 由 protocol/账号/host 派生，两条记录撞上之后编辑和删除都会认错行。
-    if (
-      servers.value.some(
-        (s) => s._id === payload._id && s._id !== edit.editingId,
-      )
-    ) {
-      message.error(t("serverList.duplicateServer"));
-      return;
-    }
-
-    const wasSelected = edit.editingId && edit.editingId === selectedId.value;
+    const wasSelected = current?._id === selectedId.value;
     edit.loading = true;
     try {
       await saveServers(

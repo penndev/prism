@@ -13,40 +13,27 @@ import (
 
 	"desktop/internal/ipregion"
 	"desktop/internal/lang"
+	"desktop/internal/storage"
 
 	"github.com/penndev/prism/engine"
 )
 
 const maxDBBytes = 64 << 20
 
-func HandleRuleDB(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(ipregion.Read())
-	case http.MethodDelete:
-		if err := ipregion.Remove(); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		resetGeoToDefault()
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"ok": true,
-			"db": ipregion.Read(),
-		})
-	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-	}
+// GetDB 返回当前库的摘要，没有库时是 null。
+func GetDB(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, ipregion.Read())
 }
 
-func HandleRuleDBDownload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+func DeleteDB(w http.ResponseWriter, _ *http.Request) {
+	if err := ipregion.Remove(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	replyDBChanged(w)
+}
+
+func DownloadDB(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		URL string `json:"url"`
 	}
@@ -54,131 +41,83 @@ func HandleRuleDBDownload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid json", http.StatusBadRequest)
 		return
 	}
-	addr := strings.TrimSpace(payload.URL)
-	if addr == "" {
-		http.Error(w, lang.DefaultLang.T("rules.db.urlRequired"), http.StatusBadRequest)
+	u, err := url.Parse(strings.TrimSpace(payload.URL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		http.Error(w, lang.DefaultLang.T("rules.db.badURL"), http.StatusBadRequest)
 		return
 	}
-	if err := downloadDBFile(addr); err != nil {
+	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Get(u.String())
+	if err != nil {
+		http.Error(w, fmt.Sprintf("%s: %v", lang.DefaultLang.T("rules.db.downloadFailed"), err), http.StatusBadRequest)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		http.Error(w, fmt.Sprintf("%s: HTTP %d", lang.DefaultLang.T("rules.db.downloadFailed"), resp.StatusCode), http.StatusBadRequest)
+		return
+	}
+	if err := saveDB(resp.Body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	resetGeoToDefault()
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"ok": true,
-		"db": ipregion.Read(),
-	})
+	replyDBChanged(w)
 }
 
-func HandleRuleDBUpload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	if err := r.ParseMultipartForm(64 << 20); err != nil {
-		http.Error(w, "invalid multipart form", http.StatusBadRequest)
-		return
-	}
+func UploadDB(w http.ResponseWriter, r *http.Request) {
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		http.Error(w, lang.DefaultLang.T("rules.db.missingFile"), http.StatusBadRequest)
 		return
 	}
 	defer file.Close()
-	if err := saveUploadedDBFile(file); err != nil {
+	if err := saveDB(file); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	resetGeoToDefault()
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"ok": true,
-		"db": ipregion.Read(),
-	})
+	replyDBChanged(w)
 }
 
-func downloadDBFile(rawURL string) error {
-	addr := strings.TrimSpace(rawURL)
-	if addr == "" {
-		return errors.New(lang.DefaultLang.T("rules.db.urlRequired"))
-	}
-	parsed, err := url.Parse(addr)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return errors.New(lang.DefaultLang.T("rules.db.badURL"))
-	}
+// saveDB 先写到临时文件并校验，通过后才替换正在用的库，坏文件不会顶掉好库。
+func saveDB(r io.Reader) error {
 	path, err := ipregion.Path()
 	if err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	_ = os.Remove(tmp)
-
-	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Get(addr)
-	if err != nil {
-		return fmt.Errorf("%s: %w", lang.DefaultLang.T("rules.db.downloadFailed"), err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: HTTP %d", lang.DefaultLang.T("rules.db.downloadFailed"), resp.StatusCode)
-	}
-
+	// Replace 成功时 tmp 已被改名，这里删不到东西；其余失败路径都靠它清理。
+	defer os.Remove(tmp)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0777)
 	if err != nil {
 		return err
 	}
-	n, copyErr := io.Copy(f, io.LimitReader(resp.Body, maxDBBytes+1))
-	closeErr := f.Close()
-	if copyErr != nil {
-		_ = os.Remove(tmp)
-		return copyErr
-	}
-	if closeErr != nil {
-		_ = os.Remove(tmp)
-		return closeErr
-	}
-	if n > maxDBBytes {
-		_ = os.Remove(tmp)
-		return errors.New(lang.DefaultLang.T("rules.db.tooLarge"))
-	}
-	return swapDBFile(tmp)
-}
-
-func saveUploadedDBFile(r io.Reader) error {
-	path, err := ipregion.Path()
-	if err != nil {
+	n, err := io.Copy(f, io.LimitReader(r, maxDBBytes+1))
+	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	_ = os.Remove(tmp)
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0777)
-	if err != nil {
-		return err
-	}
-	n, copyErr := io.Copy(f, io.LimitReader(r, maxDBBytes+1))
-	closeErr := f.Close()
-	if copyErr != nil {
-		_ = os.Remove(tmp)
-		return copyErr
-	}
-	if closeErr != nil {
-		_ = os.Remove(tmp)
-		return closeErr
-	}
 	if n > maxDBBytes {
-		_ = os.Remove(tmp)
 		return errors.New(lang.DefaultLang.T("rules.db.tooLarge"))
 	}
-	return swapDBFile(tmp)
-}
-
-func swapDBFile(tmp string) error {
 	if err := engine.CheckIpregionDB(tmp); err != nil {
-		_ = os.Remove(tmp)
 		return fmt.Errorf("%s: %w", lang.DefaultLang.T("rules.db.invalid"), err)
 	}
 	return ipregion.Replace(tmp)
+}
+
+// replyDBChanged 在换库或删库后清空地区勾选（地区 ID 换了库就没有意义），其余规则保留，再回新库摘要。
+func replyDBChanged(w http.ResponseWriter) {
+	cfg, err := storage.DefaultStorage.GetRuleConfig()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	next := storage.RuleConfig{}
+	if cfg != nil {
+		next = *cfg
+		next.AreaIDs = nil
+	}
+	if err := storage.DefaultStorage.SetRuleConfig(next); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, ipregion.Read())
 }
