@@ -54,7 +54,6 @@ final class TunnelController {
         emitStatus("System VPN is unavailable here. Run Prism on a physical iPhone.")
         #else
         let proxy = server.toProxyURL()
-        let upstream = systemDnsIpv4()
         let address = server.host.isEmpty ? "Prism" : server.host
         Task { @MainActor in
             starting = true
@@ -64,10 +63,7 @@ final class TunnelController {
                 let proto = (manager.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()
                 proto.providerBundleIdentifier = Self.providerBundleId
                 proto.serverAddress = address
-                proto.providerConfiguration = [
-                    "proxy": proxy,
-                    "upstream": upstream,
-                ]
+                proto.providerConfiguration = ["proxy": proxy]
                 manager.protocolConfiguration = proto
                 manager.localizedDescription = "Prism"
                 manager.isEnabled = true
@@ -284,11 +280,4 @@ final class TunnelController {
         }
         return "Could not create the VPN interface"
     }
-}
-
-@_silgen_name("prism_system_dns_ipv4")
-private func prismSystemDnsIpv4() -> UnsafePointer<CChar>
-
-private func systemDnsIpv4() -> String {
-    String(cString: prismSystemDnsIpv4())
 }

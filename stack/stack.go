@@ -18,16 +18,15 @@ import (
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
+// RemoteAddr 是连接的目标地址。
 type ForwarderUDPRequest struct {
 	Conn       net.Conn
 	RemoteAddr net.UDPAddr
-	LocalAddr  net.UDPAddr
 }
 
 type ForwarderTCPRequest struct {
 	Conn       net.Conn
 	RemoteAddr net.TCPAddr
-	LocalAddr  net.TCPAddr
 }
 
 type Option struct {
@@ -94,25 +93,20 @@ func New(option Option) (*stack.Stack, error) {
 				}
 			}
 
-			var ftr ForwarderTCPRequest
 			var waiterQueue waiter.Queue
-			if endPoint, err := r.CreateEndpoint(&waiterQueue); err == nil {
-				ftr.Conn = gonet.NewTCPConn(&waiterQueue, endPoint)
-			} else {
+			endPoint, err := r.CreateEndpoint(&waiterQueue)
+			if err != nil {
 				r.Complete(true)
 				return
 			}
 			defer r.Complete(false)
-			ftr.LocalAddr = net.TCPAddr{
-				IP:   addrInfo.RemoteAddress.AsSlice(),
-				Port: int(addrInfo.RemotePort),
-			}
-			ftr.RemoteAddr = net.TCPAddr{
-				IP:   addrInfo.LocalAddress.AsSlice(),
-				Port: int(addrInfo.LocalPort),
-			}
-
-			go option.HandleTCP(&ftr)
+			go option.HandleTCP(&ForwarderTCPRequest{
+				Conn: gonet.NewTCPConn(&waiterQueue, endPoint),
+				RemoteAddr: net.TCPAddr{
+					IP:   addrInfo.LocalAddress.AsSlice(),
+					Port: int(addrInfo.LocalPort),
+				},
+			})
 		})
 		s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpForwarder.HandlePacket)
 	}
@@ -133,22 +127,18 @@ func New(option Option) (*stack.Stack, error) {
 				}
 			}
 
-			var fur ForwarderUDPRequest
 			var waiterQueue waiter.Queue
-			if endPoint, err := r.CreateEndpoint(&waiterQueue); err == nil {
-				fur.Conn = gonet.NewUDPConn(&waiterQueue, endPoint)
-			} else {
+			endPoint, err := r.CreateEndpoint(&waiterQueue)
+			if err != nil {
 				return
 			}
-			fur.LocalAddr = net.UDPAddr{
-				IP:   addrInfo.RemoteAddress.AsSlice(),
-				Port: int(addrInfo.RemotePort),
-			}
-			fur.RemoteAddr = net.UDPAddr{
-				IP:   addrInfo.LocalAddress.AsSlice(),
-				Port: int(addrInfo.LocalPort),
-			}
-			go option.HandlerUDP(&fur)
+			go option.HandlerUDP(&ForwarderUDPRequest{
+				Conn: gonet.NewUDPConn(&waiterQueue, endPoint),
+				RemoteAddr: net.UDPAddr{
+					IP:   addrInfo.LocalAddress.AsSlice(),
+					Port: int(addrInfo.LocalPort),
+				},
+			})
 		})
 		s.SetTransportProtocolHandler(udp.ProtocolNumber, udpForwarder.HandlePacket)
 	}

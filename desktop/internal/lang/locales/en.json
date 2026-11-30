@@ -23,7 +23,7 @@
   "settings.theme.system": "Follow system",
   "settings.theme.light": "Light",
   "settings.theme.dark": "Dark",
-  "settings.pacOpenFailed": "Failed to open browser",
+  "settings.openBrowserFailed": "Failed to open browser",
   "settings.ruleTitle": "Rules",
   "settings.startupOnBoot": "Launch at startup",
   "settings.startupOnBootDesc": "Automatically run this app on startup",
@@ -102,7 +102,6 @@
   "rules.db.missingFile": "Missing file field",
   "rules.db.invalid": "Invalid ipregion.db",
   "rules.db.missing": "ipregion.db not found. Download or upload it first",
-  "storage.emptyKey": "key is empty",
 
   "systray.showMainWindow": "Show main window",
   "systray.quit": "Quit"

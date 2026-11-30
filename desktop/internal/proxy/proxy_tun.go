@@ -14,6 +14,11 @@ import (
 	"github.com/penndev/prism/stack"
 )
 
+var (
+	TUN_IP  = netip.MustParsePrefix("172.19.0.1/32")
+	TUN_IP6 = netip.MustParsePrefix("fd19::1/128")
+)
+
 func (p *Proxy) closeTunDev() {
 	if p.netstack != nil {
 		p.netstack.Close()
@@ -63,10 +68,10 @@ func (p *Proxy) startTunDev() error {
 			return true
 		},
 		HandleTCP: func(f *stack.ForwarderTCPRequest) {
-			p.HandleConnect(f.Conn, f.RemoteAddr.Network(), f.RemoteAddr.String())
+			p.server.HandleConnect(f.Conn, f.RemoteAddr.Network(), f.RemoteAddr.String())
 		},
 		HandlerUDP: func(f *stack.ForwarderUDPRequest) {
-			p.HandleConnect(f.Conn, f.RemoteAddr.Network(), f.RemoteAddr.String())
+			p.server.HandleConnect(f.Conn, f.RemoteAddr.Network(), f.RemoteAddr.String())
 		},
 		HandleICMP: func(src, dst netip.Addr, packet []byte) {
 			p.handleICMP(dev, src, dst, packet)

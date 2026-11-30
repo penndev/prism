@@ -230,7 +230,7 @@ import { theme, Modal, message } from "ant-design-vue";
 import { Storage } from "@bindings/desktop/internal/storage";
 import { ProxyScheme } from "@bindings/desktop/internal/appconst";
 import { TestServer } from "@bindings/desktop/internal/proxy/proxyping";
-import { ConvertSubscription } from "@bindings/desktop/internal/proxy/proxy";
+import { Convert as ConvertSubscription } from "@bindings/desktop/internal/subscribe/subscribe";
 import { useServerStore } from "@/stores/server";
 import { useSettingsStore } from "@/stores/settings";
 import { t } from "@/locale";
@@ -628,10 +628,13 @@ onMounted(async () => {
     gap: 8px;
     padding: 8px 4px 8px 12px;
     cursor: pointer;
+    // 这一行是展开开关，点按时不要把标题和链接选成文本
+    user-select: none;
 
     .chevron {
       flex-shrink: 0;
       font-size: 12px;
+      line-height: 0;
       color: v-bind("token.colorTextSecondary");
     }
 
@@ -645,6 +648,9 @@ onMounted(async () => {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      // 行盒贴着基线时，overflow:hidden 会裁掉 g、p、y 的下半截
+      line-height: 1.5;
+      padding-bottom: 2px;
     }
 
     .sub-title {

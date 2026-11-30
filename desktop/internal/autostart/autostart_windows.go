@@ -15,7 +15,8 @@ func openRunKey() (registry.Key, error) {
 	return registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
 }
 
-func enable() error {
+// Enable 注册开机自启动。
+func (*Autostart) Enable() error {
 	k, err := openRunKey()
 	if err != nil {
 		return err
@@ -32,7 +33,8 @@ func enable() error {
 	return k.SetStringValue(appName, exe)
 }
 
-func disable() error {
+// Disable 取消开机自启动。
+func (*Autostart) Disable() error {
 	k, err := openRunKey()
 	if err != nil {
 		return err

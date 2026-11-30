@@ -22,12 +22,12 @@ enum Engine {
         EngineStop()
     }
 
-    static func writePacket(_ pkt: Data?) {
-        EngineWritePacket(pkt)
+    static func setUpstream(_ address: String) {
+        EngineSetUpstream(address)
     }
 
-    static func ping(_ proxy: String, _ latencyHost: String) -> Int64 {
-        EnginePing(proxy, latencyHost)
+    static func writePacket(_ pkt: Data?) {
+        EngineWritePacket(pkt)
     }
 
     static func pingAsync(_ proxy: String, _ latencyHost: String, _ cb: (any EnginePingCallbackProtocol)?) {

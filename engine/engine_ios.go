@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/url"
-	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -169,17 +168,8 @@ func Stop() {
 	fakeip.SetNeedFake(nil)
 	lifecycleMu.Unlock()
 
-	if forwardingStack != nil {
-		forwardingStack.Close()
-	}
+	forwardingStack.Close()
 	tunnel.Close()
 	tunnel.outboundWorkers.Wait()
-	if forwardingStack != nil {
-		forwardingStack.Wait()
-	}
-}
-
-// Goroutines 返回当前 goroutine 数，给扩展的内存打点用：一直涨说明有连接没收尾。
-func Goroutines() int64 {
-	return int64(runtime.NumGoroutine())
+	forwardingStack.Wait()
 }

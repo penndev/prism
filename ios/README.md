@@ -2,7 +2,7 @@
 
 SwiftUI 客户端，页面和能力对齐 `android/`：节点、订阅导入、规则、日志、设置。
 
-核心代理在 `engine/`。主 App 负责节点、规则和 `Ping`。系统流量走嵌入的 `PacketTunnel`：`NETunnelProviderManager` 拉起扩展，扩展里 `Start` 挂 gVisor，包经 `writePacket` / `handler.writePacket` 进出。配置、规则和 IP 库在 App Group `group.com.penndev.prism`。
+核心代理在 `engine/`。主 App 负责节点、规则和 `PingAsync` 测速。系统流量走嵌入的 `PacketTunnel`：`NETunnelProviderManager` 拉起扩展，扩展里 `Start` 挂 gVisor，包经 `writePacket` / `handler.writePacket` 进出。配置、规则和 IP 库在 App Group `group.com.penndev.prism`。
 
 ## 打开工程
 

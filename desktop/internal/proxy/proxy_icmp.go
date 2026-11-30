@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -34,15 +33,6 @@ const (
 	icmpv6EchoReply   = 129
 )
 
-var (
-	fake4 = netip.MustParsePrefix(fakeip.FakeIPv4CIDR)
-	fake6 = netip.MustParsePrefix(fakeip.FakeIPv6CIDR)
-)
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
-
 // handleICMP sends an echo request using the host's normal routing and injects
 // the reply back into the host's TUN interface. Failures are silently dropped,
 // exactly like a lost ping.
@@ -51,20 +41,32 @@ func (p *Proxy) handleICMP(dev *tun.Tun, src, dst netip.Addr, packet []byte) {
 	if !ok {
 		return
 	}
-	target, err := p.resolveICMPTarget(dst)
-	if err != nil {
-		return
+	// Fake IPs have no real host behind them, so they are redirected to the remote proxy server instead.
+	target := dst
+	if fakeip.Contains(dst) {
+		u := p.remoteURL.Load()
+		if u == nil {
+			return
+		}
+		var err error
+		if target, err = lookupAddr(u.Hostname(), dst.Is6()); err != nil {
+			return
+		}
 	}
 	reply, err := exchangeEcho(target, req)
 	if err != nil {
 		return
 	}
-	writeEchoReply(dev, src, dst, reply, req.isV6)
-}
 
-// ---------------------------------------------------------------------------
-// Request parsing
-// ---------------------------------------------------------------------------
+	// Wrap the reply in an IP header from dst back to src, as if the original destination had answered.
+	from, to := dst.AsSlice(), src.AsSlice()
+	if req.isV6 {
+		setICMPv6Checksum(reply, from, to)
+		dev.WritePacket(buildIPv6Packet(from, to, reply))
+		return
+	}
+	dev.WritePacket(buildIPv4Packet(from, to, reply))
+}
 
 // echoRequest is an ICMP(v6) echo request with the IP header stripped.
 type echoRequest struct {
@@ -126,24 +128,6 @@ func (r echoRequest) isReplyTo(msg []byte) bool {
 	return msg[0] == wantType && msg[1] == 0 && bytes.Equal(msg[4:8], r.message[4:8])
 }
 
-// ---------------------------------------------------------------------------
-// Target resolution
-// ---------------------------------------------------------------------------
-
-// resolveICMPTarget maps the packet's destination to the address we really ping.
-// Fake IPs have no real host behind them, so they are redirected to the remote
-// proxy server instead.
-func (p *Proxy) resolveICMPTarget(dst netip.Addr) (netip.Addr, error) {
-	if !fake4.Contains(dst) && !fake6.Contains(dst) {
-		return dst, nil
-	}
-	u := p.remoteURL.Load()
-	if u == nil {
-		return netip.Addr{}, errors.New("remote URL not set")
-	}
-	return lookupAddr(u.Hostname(), dst.Is6())
-}
-
 // lookupAddr returns an IP of the requested family for host, which may be
 // either an IP literal or a domain name.
 func lookupAddr(host string, wantV6 bool) (netip.Addr, error) {
@@ -173,34 +157,22 @@ func lookupAddr(host string, wantV6 bool) (netip.Addr, error) {
 	return netip.Addr{}, fmt.Errorf("no %s address for %s", network, host)
 }
 
-// ---------------------------------------------------------------------------
-// Sending / receiving
-// ---------------------------------------------------------------------------
-
-// openDirectICMP uses the physical source address selected by the direct UDP dialer,
-// so Windows' default route to the TUN cannot send the raw packet back into itself.
-func openDirectICMP(dst netip.Addr) (*net.IPConn, net.IP, error) {
-	localIP := route.SourceIP(dst)
+// exchangeEcho sends req to target over the physical network and waits for the
+// matching echo reply, returning the ICMP message (without IP header).
+func exchangeEcho(target netip.Addr, req echoRequest) ([]byte, error) {
+	// Bind the physical source address, so Windows' default route to the TUN
+	// cannot send the raw packet back into itself.
+	localIP := route.SourceIP(target)
 	if localIP == nil {
-		return nil, nil, fmt.Errorf("no physical source address for %s", dst)
+		return nil, fmt.Errorf("no physical source address for %s", target)
 	}
 	network := "ip4:icmp"
-	if dst.Is6() {
+	if target.Is6() {
 		network = "ip6:ipv6-icmp"
 	}
 	conn, err := net.ListenIP(network, &net.IPAddr{IP: localIP})
 	if err != nil {
-		return nil, nil, fmt.Errorf("open direct ICMP socket: %w", err)
-	}
-	return conn, localIP, nil
-}
-
-// exchangeEcho sends req to target over the physical network and waits for the
-// matching echo reply, returning the ICMP message (without IP header).
-func exchangeEcho(target netip.Addr, req echoRequest) ([]byte, error) {
-	conn, localIP, err := openDirectICMP(target)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open direct ICMP socket: %w", err)
 	}
 	defer conn.Close()
 
@@ -231,22 +203,6 @@ func exchangeEcho(target netip.Addr, req echoRequest) ([]byte, error) {
 		}
 	}
 }
-
-// writeEchoReply wraps reply in an IP header (from dst back to src, as if the
-// original destination had answered) and writes it into the TUN device.
-func writeEchoReply(dev *tun.Tun, src, dst netip.Addr, reply []byte, isV6 bool) {
-	from, to := dst.AsSlice(), src.AsSlice()
-	if isV6 {
-		setICMPv6Checksum(reply, from, to)
-		dev.WritePacket(buildIPv6Packet(from, to, reply))
-		return
-	}
-	dev.WritePacket(buildIPv4Packet(from, to, reply))
-}
-
-// ---------------------------------------------------------------------------
-// Packet building & checksums
-// ---------------------------------------------------------------------------
 
 func buildIPv4Packet(src, dst, payload []byte) []byte {
 	packet := make([]byte, ipv4MinHeaderLen+len(payload))

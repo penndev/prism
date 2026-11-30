@@ -10,10 +10,9 @@ import (
 type Tun struct {
 	*channel.Endpoint
 
-	// 用命名字段而不是匿名嵌入：否则 Do / Add / Done 会变成 Tun 的公开方法，
+	// 用命名字段而不是匿名嵌入：否则 Do 会变成 Tun 的公开方法，
 	// 而 Tun 是要当作 stack.LinkEndpoint 传出去的。
 	startOnce sync.Once
-	pumps     sync.WaitGroup
 
 	mtu    uint32
 	offset int // unxi设备会有这个 Packet Information (PI)
@@ -30,10 +29,6 @@ func (t *Tun) Name() string {
 func (t *Tun) Close() {
 	t.dev.Close()
 	t.Endpoint.Close()
-}
-
-func (t *Tun) Wait() {
-	t.pumps.Wait()
 }
 
 // WritePacket writes an IP packet back to the host through the TUN device.

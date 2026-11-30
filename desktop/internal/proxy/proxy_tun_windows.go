@@ -14,18 +14,13 @@ const TUN_NAME = "prise-tun"
 const TUN_MTU = 0
 const TUN_OFFSET = 0
 
-var TUN_IP netip.Prefix
-var TUN_IP6 netip.Prefix
-var Routes []netip.Prefix
+var Routes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/0"),
+	netip.MustParsePrefix("::/0"),
+}
 
 // 自定义网卡 GUID，方便 wintun 复用同一块网卡。
 func init() {
-	TUN_IP = netip.MustParsePrefix("172.19.0.1/32")
-	TUN_IP6 = netip.MustParsePrefix("fd19::1/128")
-	Routes = []netip.Prefix{
-		netip.MustParsePrefix("0.0.0.0/0"),
-		netip.MustParsePrefix("::/0"),
-	}
 	tun.WintunTunnelType = TUN_NAME
 	tun.WintunStaticRequestedGUID = &windows.GUID{
 		Data1: 0x8ceeab57,

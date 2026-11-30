@@ -1,14 +1,19 @@
 import Darwin
+import Network
 import NetworkExtension
 
 class PacketTunnelProvider: NEPacketTunnelProvider {
     private var reading = false
     private var handler: TunnelHandler?
+    private var pathMonitor: NWPathMonitor?
+    private var physicalInterface: String?
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
         let proto = protocolConfiguration as? NETunnelProviderProtocol
         let proxy = proto?.providerConfiguration?["proxy"] as? String ?? ""
-        let upstream = proto?.providerConfiguration?["upstream"] as? String ?? ""
+        // 在隧道设置生效前读：之后系统 DNS 就是隧道自己的地址，扩展的查询不进隧道，会不通。
+        // 不由 App 读好传进来：切换节点时 App 读的那一刻旧隧道还在。
+        let upstream = String(cString: prismSystemDnsIpv4())
         if proxy.isEmpty {
             TunnelBridge.setError("Could not create the VPN interface")
             completionHandler(tunnelError("Could not create the VPN interface"))
@@ -55,12 +60,40 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             TunnelBridge.appendDns("Upstream DNS \(shown.isEmpty ? "8.8.8.8" : shown)")
             self.reading = true
             self.readLoop()
+            self.watchNetwork(settings)
             completionHandler(nil)
         }
     }
 
+    /// Wi-Fi 和蜂窝切换后，旧网络的 DNS（比如家里路由器）可能不通。隧道设置生效时读到的是隧道自己的 DNS，
+    /// 只能先撤掉设置读出新网络的 DNS 再装回去，这一瞬间的流量会直连。
+    /// 用排除 utun 后的物理网卡名判断换网：撤设置、装设置不会改它，不会自己触发自己。
+    private func watchNetwork(_ settings: NEPacketTunnelNetworkSettings) {
+        let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other])
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self, let name = path.availableInterfaces.first?.name, name != self.physicalInterface else { return }
+            let previous = self.physicalInterface
+            self.physicalInterface = name
+            // 第一次回调是启动时的网络，DNS 已在 startTunnel 里读过
+            if previous == nil { return }
+            self.setTunnelNetworkSettings(nil) { error in
+                if error != nil { return }
+                let dns = String(cString: prismSystemDnsIpv4())
+                self.setTunnelNetworkSettings(settings) { error in
+                    if let error { self.cancelTunnelWithError(error) }
+                }
+                if dns.isEmpty { return }
+                Engine.setUpstream(dns)
+                TunnelBridge.appendDns("Upstream DNS \(dns)")
+            }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
+    }
+
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         reading = false
+        pathMonitor?.cancel()
         TunnelBridge.setStopReason("\(stopReasonText(reason))(\(reason.rawValue))")
         Engine.stop()
         TunnelBridge.flushTraffic()
@@ -85,6 +118,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         NSError(domain: "PrismTunnel", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
+
+@_silgen_name("prism_system_dns_ipv4")
+private func prismSystemDnsIpv4() -> UnsafePointer<CChar>
 
 private func stopReasonText(_ reason: NEProviderStopReason) -> String {
     switch reason {

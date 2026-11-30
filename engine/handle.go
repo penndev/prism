@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -18,20 +19,13 @@ const (
 	dnsTimeout     = 5 * time.Second
 )
 
-var (
-	fakeIPv4Network = mustParseCIDR(fakeip.FakeIPv4CIDR)
-	fakeIPv6Network = mustParseCIDR(fakeip.FakeIPv6CIDR)
-)
-
-func mustParseCIDR(cidr string) *net.IPNet {
-	_, network, err := net.ParseCIDR(cidr)
-	if err != nil {
-		panic(err)
-	}
-	return network
+// SetUpstream 换掉未 fake 查询用的上游 DNS。移动端在底层网络切换时调用：
+// 旧网络的 DNS（比如家里路由器）换到蜂窝后不通，所有非规则域名都会解析失败。
+func SetUpstream(address string) {
+	fakeip.SetUpstream(address)
 }
 
-// idleConn 在两个方向有数据时都把读超时往后推，空闲到期后 Read 返回超时错误。
+// idleTimeoutConn 在两个方向有数据时都把读超时往后推，空闲到期后 Read 返回超时错误。
 type idleTimeoutConn struct {
 	net.Conn
 }
@@ -135,9 +129,6 @@ func Relay(proxyConnect, directConnect transport.HandleConnect, hook Hook, conn 
 			hook.OnStatus(fmt.Sprintf("relay panic %s %s: %v", network, address, r))
 		}
 	}()
-	if conn == nil {
-		return nil
-	}
 
 	if host, port, err := net.SplitHostPort(address); err == nil {
 		// DNS 一律本地劫持，由 fakeip 决定返回假 IP 还是转发给上游。
@@ -148,8 +139,8 @@ func Relay(proxyConnect, directConnect transport.HandleConnect, hook Hook, conn 
 		}
 		// 目标是之前发出去的假 IP，换回真实域名，Route 才能按域名规则判断。
 		// 查不到说明映射已经没了（比如进程重启后应用还拿着旧缓存），假 IP 本身拨不通，直接拒绝。
-		if ip := net.ParseIP(host); ip != nil && (fakeIPv4Network.Contains(ip) || fakeIPv6Network.Contains(ip)) {
-			domain, ok := fakeip.Lookup(ip)
+		if ip, err := netip.ParseAddr(host); err == nil && fakeip.Contains(ip) {
+			domain, ok := fakeip.Lookup(ip.AsSlice())
 			if !ok {
 				err := errors.New("unknown fake ip")
 				hook.OnConnection(network, address, err.Error())

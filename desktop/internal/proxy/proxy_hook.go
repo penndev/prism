@@ -18,9 +18,6 @@ type connectHook struct {
 }
 
 func (h connectHook) OnDNS(name, qtype, result string) {
-	if internal.App == nil || (name == "" && qtype == "") {
-		return
-	}
 	line := name + " " + qtype
 	if result != "" {
 		line += " " + result
@@ -29,16 +26,10 @@ func (h connectHook) OnDNS(name, qtype, result string) {
 }
 
 func (h connectHook) OnStatus(line string) {
-	if line == "" || internal.App == nil {
-		return
-	}
 	internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, line)
 }
 
 func (h connectHook) OnConnection(network, address, err string) {
-	if internal.App == nil {
-		return
-	}
 	internal.App.Event.Emit(internal.AppConfig.LogTypeName_LOG, network+" "+address+": "+err)
 }
 
@@ -56,22 +47,17 @@ func (h connectHook) Route(network, address string) int {
 		route = r
 	} else if r, ok := rule.MatchIP(ip); ok {
 		route = r
-	} else if st := storage.DefaultStorage; st != nil {
-		// AreaIDs 为空就不做地域判断，一律走代理。
-		if cfg := st.CachedRuleConfig(); cfg != nil && len(cfg.AreaIDs) > 0 && ipregion.Contains(address, cfg.AreaIDs) {
-			route = engine.RouteDirect
-		}
+	} else if ipregion.Contains(address, storage.DefaultStorage.CachedRuleConfig().AreaIDs) {
+		route = engine.RouteDirect
 	}
-	if internal.App != nil {
-		action := "proxy"
-		switch route {
-		case engine.RouteDirect:
-			action = "direct"
-		case engine.RouteReject:
-			action = "reject"
-		}
-		internal.App.Event.Emit(internal.AppConfig.LogTypeName_LOG, action+" -> "+network+" "+address)
+	action := "proxy"
+	switch route {
+	case engine.RouteDirect:
+		action = "direct"
+	case engine.RouteReject:
+		action = "reject"
 	}
+	internal.App.Event.Emit(internal.AppConfig.LogTypeName_LOG, action+" -> "+network+" "+address)
 	return route
 }
 

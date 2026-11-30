@@ -235,14 +235,6 @@ func isOurTun(iface *net.Interface) bool {
 	return dev.name != "" && strings.EqualFold(iface.Name, dev.name)
 }
 
-func tunName() string {
-	dev := tun.Load()
-	if dev == nil {
-		return ""
-	}
-	return dev.name
-}
-
 // 物理网卡上的 DNS 优先，没有再用系统当前的，最后退回 fallbackDNS。
 func egressDNS(v4, v6 *net.Interface) []string {
 	for _, iface := range []*net.Interface{v4, v6} {
@@ -253,7 +245,11 @@ func egressDNS(v4, v6 *net.Interface) []string {
 			return servers
 		}
 	}
-	if servers := CurrentDNS(tunName()); len(servers) > 0 {
+	skip := ""
+	if dev := tun.Load(); dev != nil {
+		skip = dev.name
+	}
+	if servers := CurrentDNS(skip); len(servers) > 0 {
 		return servers
 	}
 	return []string{fallbackDNS}

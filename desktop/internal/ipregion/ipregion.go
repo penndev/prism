@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/penndev/prism/engine"
 )
@@ -88,17 +89,8 @@ func Contains(address string, areaIDs []uint32) bool {
 		return false
 	}
 	list := engine.Lookup(address)
-	if list == nil || list.Len() == 0 {
-		return false
-	}
-	set := make(map[int64]struct{}, len(areaIDs))
-	for _, id := range areaIDs {
-		if id != 0 {
-			set[int64(id)] = struct{}{}
-		}
-	}
-	for i := 0; i < list.Len(); i++ {
-		if _, ok := set[list.Get(i)]; ok {
+	for i := range list.Len() {
+		if slices.Contains(areaIDs, uint32(list.Get(i))) {
 			return true
 		}
 	}

@@ -4,7 +4,7 @@
 
 Go 把 gVisor 挂到 VPN 的 TUN fd 上，转发 TCP/UDP。UDP/53 一律在本地交给 fakeip：`needFake` 为真时回假 IP（`198.18.0.0/15`），之后连到这个假 IP 会换回域名；为假时把查询转到 `upstream`。每条连接都由 `route` 决定走代理、直连还是拒绝。`ipregion.db` 由 Go 打开和查询，Kotlin 在 `route` 里先看域名规则，没命中再拿查到的地域链和已勾选的地域比对。模式、勾选的地域和域名表都在应用侧，Go 不保存这些配置。
 
-`start` 成功后 fd 归 Go；失败时 Java 用 `ParcelFileDescriptor.adoptFd(fd).close()`。`stop` 会关掉 fd，并且会阻塞到 gVisor 的收包协程退出，不要放在主线程。出站 socket 必须 `protect`，否则会绕回隧道。未 fake 的 DNS 直连 `upstream`，不要对 fakeip 调用 `SetHandleConnect`。
+`start` 成功后 fd 归 Go；失败时 Java 用 `ParcelFileDescriptor.adoptFd(fd).close()`。`stop` 会关掉 fd，并且会阻塞到 gVisor 的收包协程退出，不要放在主线程。出站 socket 必须 `protect`，否则会绕回隧道。未 fake 的 DNS 直连 `upstream`。
 
 ## Engine
 
@@ -13,14 +13,13 @@ Go 把 gVisor 挂到 VPN 的 TUN fd 上，转发 TCP/UDP。UDP/53 一律在本�
 | ----------------------------- | -------------------------------------------------------------------------------- |
 | `start(opt)`                  | 用 `Options` 拉起隧道。已启动、缺少 `handler`、代理 URL 无法解析时返回错误。`mtu <= 0` 时用 1500。           |
 | `stop()`                      | 停掉协议栈并关闭 TUN fd。                                                                 |
-| `ping(proxyURL, latencyHost)` | 经代理测 HTTP 首字节时间，单位毫秒。`latencyHost` 是主机或 `主机:端口`（缺端口当 80）。失败或主机为空返回 `-1`。不经过 TUN。 |
-| `pingAsync(proxyURL, latencyHost, callback)` | 异步测速，立即返回；完成后调用 `PingCallback.onResult(ms)`。结果单位毫秒，失败返回负数。不经过 TUN。Android 应用当前使用此接口并发测多个节点。 |
+| `pingAsync(proxyURL, latencyHost, callback)` | 经代理测 HTTP 首字节时间，立即返回；完成后调用 `PingCallback.onResult(ms)`。`latencyHost` 是主机或 `主机:端口`（缺端口当 80）。结果单位毫秒，失败或主机为空返回 `-1`。不经过 TUN。 |
 | `setIpregionDB(path, tmpDir)` | 以文件模式打开 `ipregion.db`，换库时关掉旧句柄。段表解压到 `tmpDir` 下的 `ipregion-*` 目录（约 30MB），内存只留索引。`tmpDir` 传应用的 cacheDir；本进程第一次打开时只清掉 `tmpDir` 里残留的 `ipregion-*` 目录，不删同前缀的普通文件。 |
 | `ipregionStatus()`            | 当前库的版本和地域数。没打开库时返回 `null`。文件是否存在、大小由 Kotlin 自己看。                              |
 | `areaTree()`                  | 整棵地域树的 JSON，形状与桌面 `/rule/api/areas` 相同。没打开库时返回 `[]`。                             |
 | `lookup(address)`             | 查 `主机` 或 `主机:端口` 的地域链，叶节点在前、父节点在后。传入域名时先解析成 IP（2 秒超时）。没打开库或查不到时返回空列表。 |
 
-`pingAsync` 通过代理测 HTTP 首字节时间，底层在 Go goroutine 中执行；回调的 `ms < 0` 表示失败。应用在回调中更新节点测速结果。同步接口 `ping` 仍可直接返回结果，但当前 Android 应用使用 `pingAsync`。
+`pingAsync` 在 Go goroutine 中执行，应用在回调中更新节点测速结果。
 
 
 
@@ -33,7 +32,7 @@ Go 把 gVisor 挂到 VPN 的 TUN fd 上，转发 TCP/UDP。UDP/53 一律在本�
 | `fd`       | TUN 的文件描述符。                                                                   |
 | `mtu`      | 隧道 MTU。                                                                       |
 | `proxy`    | 上游代理 URL：`socks5`、`socks5s`、`http`、`https`，形如 `socks5://user:pass@host:port`。 |
-| `upstream` | VPN 启动前抓到的系统 DNS（IPv4）。给未 fake 的查询用；空则用 `8.8.8.8:53`。                         |
+| `upstream` | 底层物理网络的 DNS（IPv4），不能取 VPN 自己的。给未 fake 的查询用；空则用 `8.8.8.8:53`。换网后用 `Engine.setUpstream` 更新。 |
 | `handler`  | Java 实现的回调，不能为空。                                                              |
 
 

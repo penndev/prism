@@ -14,8 +14,6 @@ import (
 )
 
 func httpConnet(conn, remote net.Conn, user, pass, address string) error {
-	// 2. 构造 CONNECT 请求对象
-	// 使用 http.NewRequest 可以自动处理 Host 和 URL 格式
 	req := &http.Request{
 		Method: http.MethodConnect,
 		URL:    &url.URL{Host: address},

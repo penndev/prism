@@ -111,10 +111,6 @@ func Start(options *Options) error {
 		upstream = fakeip.DefaultUpstream
 	}
 	fakeip.SetUpstream(upstream)
-	dnsServer := upstream
-	if _, _, err := net.SplitHostPort(dnsServer); err != nil {
-		dnsServer = net.JoinHostPort(dnsServer, "53")
-	}
 
 	originalTCP, originalUDP = dialer.TCPDialer, dialer.UDPDialer
 	protectedDialer := &net.Dialer{Control: func(network, address string, rawConn syscall.RawConn) error {
@@ -128,11 +124,12 @@ func Start(options *Options) error {
 		}
 		return protectErr
 	}}
-	// 系统解析会走进 VPN 被 fakeip 接管，DIRECT 域名拿到的是假 IP。直连时改问 VPN 前的系统 DNS。
+	// 系统解析会走进 VPN 被 fakeip 接管，DIRECT 域名拿到的是假 IP。直连时改问底层网络的 DNS，
+	// 每次现取，换网后 SetUpstream 改过的值马上生效。
 	protectedDialer.Resolver = &net.Resolver{
 		PreferGo: true,
 		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			return protectedDialer.DialContext(ctx, network, dnsServer)
+			return protectedDialer.DialContext(ctx, network, fakeip.Upstream())
 		},
 	}
 	dialer.TCPDialer, dialer.UDPDialer = protectedDialer, protectedDialer

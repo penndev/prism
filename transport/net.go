@@ -7,11 +7,7 @@ import (
 	"github.com/penndev/prism/transport/dialer"
 )
 
-var localHandle HandleConnect
-
-func init() {
-	localHandle = Local()
-}
+var localHandle = Local()
 
 // 本地请求，不用远程
 func Local() HandleConnect {

@@ -6,7 +6,7 @@
       @mousedown="startResize($event)"
     />
     <div class="panel-header">
-      <span>{{ t(titleKey) }}</span>
+      <span>{{ t(`log.${kind}Title`) }}</span>
       <div class="panel-actions">
         <a-button type="text" size="small" @click="clearLogs">
           {{ t("log.clear") }}
@@ -18,76 +18,86 @@
     </div>
     <div ref="contentEl" class="panel-content" @scroll="onScroll">
       <div v-for="line in lines" :key="line.id">{{ line.text }}</div>
-      <template v-if="lines.length === 0">{{ t(emptyKey) }}</template>
+      <template v-if="lines.length === 0">{{ t(`log.${kind}Empty`) }}</template>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { Events } from "@wailsio/runtime";
 import { CloseOutlined } from "@ant-design/icons-vue";
 import { t } from "@/locale";
 import { theme } from "ant-design-vue";
 import { AppConfig } from "@bindings/desktop/internal/appconst";
 import { formatLogLine } from "@/utils";
-import { useStickyLog } from "./stickyLog";
 
 const { token } = theme.useToken();
 
 const MAX_LOG_LINES = 1000;
 
-const lines = ref([]);
-let lineSeq = 0;
-const { el: contentEl, onScroll, follow, reset } = useStickyLog();
-
 const props = defineProps({
   panelHeightPx: String,
   onClose: Function,
   startResize: Function,
-  kind: { type: String, default: "connection" },
+  /** status / connection / dns */
+  kind: { type: String, required: true },
 });
 
-const titleKey = computed(() =>
-  props.kind === "dns" ? "log.dnsTitle" : "log.connectionTitle",
-);
-const emptyKey = computed(() =>
-  props.kind === "dns" ? "log.dnsEmpty" : "log.connectionEmpty",
-);
+const lines = ref([]);
+let lineSeq = 0;
+
+// 贴在底部时跟随新日志。滚离底部，或面板里有选中文字时，停在原地。
+const contentEl = ref(null);
+let stick = true;
+
+function onScroll() {
+  const node = contentEl.value;
+  stick = node.scrollHeight - node.scrollTop - node.clientHeight < 8;
+}
+
+function follow() {
+  if (!stick) return;
+  nextTick(() => {
+    const node = contentEl.value;
+    if (!node || !stick) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && node.contains(sel.anchorNode)) return;
+    node.scrollTop = node.scrollHeight;
+  });
+}
 
 function clearLogs() {
   lines.value = [];
-  reset();
+  stick = true;
 }
 
-let connectionEventOff = null;
+let eventOff = null;
 onMounted(async () => {
   try {
     const appConst = await AppConfig();
-    const eventName =
-      props.kind === "dns" ? appConst.LogTypeName_DNS : appConst.LogTypeName_LOG;
-    connectionEventOff = Events.On(
-      eventName,
-      // 整个 BottomBar 挂在 enableLogRecording 的 v-if 下，这里不用再判一次
-      (eventPayload) => {
-        const line = formatLogLine(eventPayload.data);
-        if (!line) return;
-        lines.value.push({ id: ++lineSeq, text: line });
-        if (lines.value.length > MAX_LOG_LINES) {
-          lines.value.shift();
-        }
-        follow();
-      },
-    );
+    const eventName = {
+      status: appConst.LogTypeName_STATUS,
+      connection: appConst.LogTypeName_LOG,
+      dns: appConst.LogTypeName_DNS,
+    }[props.kind];
+    // 整个 BottomBar 挂在 enableLogRecording 的 v-if 下，这里不用再判一次
+    eventOff = Events.On(eventName, (eventPayload) => {
+      const line = formatLogLine(eventPayload.data);
+      if (!line) return;
+      lines.value.push({ id: ++lineSeq, text: line });
+      if (lines.value.length > MAX_LOG_LINES) {
+        lines.value.shift();
+      }
+      follow();
+    });
   } catch (e) {
     console.error("[LogPanel] AppConfig() failed:", e);
   }
 });
 
 onBeforeUnmount(() => {
-  if (typeof connectionEventOff === "function") {
-    connectionEventOff();
-  }
+  eventOff?.();
 });
 </script>
 

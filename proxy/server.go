@@ -29,7 +29,7 @@ func (s *Server) handleConn(conn *Conn) {
 		return
 	}
 	if buf[0] == 0x05 {
-		s.proxySocks5(conn)
+		s.socks5Server.HandleConn(conn)
 		return
 	}
 	s.proxyHTTP(conn)
@@ -67,6 +67,9 @@ func (s *Server) initSocks5Server() {
 			rep(socks5.REP_SUCCEEDED)
 			return s.HandleConnect(c, network, host)
 		},
+	}
+	if s.Username != "" {
+		s.socks5Server.Method = socks5.METHOD_USERNAME_PASSWORD
 	}
 	go s.socks5Server.UDPListen()
 }

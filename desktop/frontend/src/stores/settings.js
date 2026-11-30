@@ -71,37 +71,16 @@ export const useSettingsStore = defineStore("settings", {
       }
     },
 
-    /** 从存储加载并合并到 state */
+    /** 从存储加载 state */
     async init() {
       try {
-        const storedSettings = await Storage.GetSettings();
-        if (storedSettings) {
-          const storedProxy = storedSettings.proxy ?? {};
-          this.proxy = {
-            ...this.proxy,
-            host: storedProxy.host ?? this.proxy.host,
-            port: storedProxy.port ?? this.proxy.port,
-            username: storedProxy.username ?? this.proxy.username,
-            password: storedProxy.password ?? this.proxy.password,
-          };
-
-          const storedLatencyTest = storedSettings.latencyTest ?? {};
-          this.latencyTest = {
-            ...this.latencyTest,
-            host: storedLatencyTest.host ?? this.latencyTest.host,
-            sortAfterPing:
-              storedLatencyTest.sortAfterPing ?? this.latencyTest.sortAfterPing,
-          };
-
-          this.system = {
-            ...this.system,
-            ...(storedSettings.system ?? {}),
-          };
-
-          this.running = storedSettings.running === true;
-        }
-        if (!this.system.language) {
-          this.system.language = LANGUAGE_SYSTEM;
+        // 无记录时为 null，保持默认值；后端已把空语言补成 system。
+        const stored = await Storage.GetSettings();
+        if (stored) {
+          this.proxy = stored.proxy;
+          this.latencyTest = stored.latencyTest;
+          this.system = stored.system;
+          this.running = stored.running;
         }
         // 设置初始语言与开机启动
         appliedLanguage = this.system.language;

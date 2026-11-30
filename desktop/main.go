@@ -11,6 +11,7 @@ import (
 	"desktop/internal/lang"
 	"desktop/internal/proxy"
 	"desktop/internal/storage"
+	"desktop/internal/subscribe"
 	"desktop/internal/web/rule"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -40,17 +41,15 @@ func main() {
 	rule.LoadRules()
 	// -
 	localProxy := proxy.New()
-	app, err := internal.SetUPApp([]application.Service{
+	app := internal.SetUPApp([]application.Service{
 		application.NewService(lang.DefaultLang),
 		application.NewService(storage.DefaultStorage),
 		application.NewService(localProxy),
 		application.NewService(&internal.AppConst{}),
 		application.NewService(&proxy.ProxyPing{}),
+		application.NewService(&subscribe.Subscribe{}),
 		application.NewService(&autostart.Autostart{}),
 	})
-	if err != nil {
-		panic(err)
-	}
 
 	// 设置app托管栏
 	systrayMenu := app.NewMenu()
@@ -91,9 +90,7 @@ func main() {
 	// 退出收尾：先停代理和 tun（会关掉设备、还原系统代理与路由），再释放库句柄和存储。
 	localProxy.SetStop()
 	ipregion.Close()
-	if storage.DefaultStorage != nil {
-		_ = storage.DefaultStorage.Close()
-	}
+	_ = storage.DefaultStorage.Close()
 
 	if runErr != nil {
 		panic(runErr)

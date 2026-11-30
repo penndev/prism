@@ -71,10 +71,6 @@ final class Store: ObservableObject {
         snackbar = L10n.t(key, language: language, args: args)
     }
 
-    func snackMessage(_ message: String) {
-        snackbar = message
-    }
-
     func consumeSnackbar() {
         snackbar = nil
     }

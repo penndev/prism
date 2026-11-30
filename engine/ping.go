@@ -12,31 +12,21 @@ type PingCallback interface {
 	OnResult(ms int64)
 }
 
-// PingAsync measures TTFB on a goroutine and calls back. It returns immediately.
+// PingAsync measures HTTP TTFB in milliseconds through proxy (desktop-style URL) on a goroutine
+// and calls back. latencyHost is the HTTP target (host or host:port). It returns immediately.
 func PingAsync(proxy, latencyHost string, cb PingCallback) {
-	if cb == nil {
-		return
-	}
 	go func() {
-		cb.OnResult(Ping(proxy, latencyHost))
+		host := strings.TrimSpace(latencyHost)
+		proxyURL, err := url.Parse(proxy)
+		if host == "" || err != nil {
+			cb.OnResult(-1)
+			return
+		}
+		duration, err := pkg.Ping(proxyURL, host)
+		if err != nil {
+			cb.OnResult(-1)
+			return
+		}
+		cb.OnResult(duration.Milliseconds())
 	}()
-}
-
-// Ping measures TTFB in milliseconds through proxy (desktop-style URL).
-// latencyHost is the HTTP target (host or host:port).
-// Returns a negative value on failure or when latencyHost is empty.
-func Ping(proxy, latencyHost string) int64 {
-	host := strings.TrimSpace(latencyHost)
-	if host == "" {
-		return -1
-	}
-	proxyURL, err := url.Parse(proxy)
-	if err != nil {
-		return -1
-	}
-	duration, err := pkg.Ping(proxyURL, host)
-	if err != nil {
-		return -1
-	}
-	return duration.Milliseconds()
 }

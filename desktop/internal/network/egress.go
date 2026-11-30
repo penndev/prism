@@ -18,11 +18,11 @@ func Start() {
 	route.Watch(func(prev, next *route.Egress) {
 		if prev == nil || prev.DNS[0] != next.DNS[0] {
 			fakeip.SetUpstream(next.DNS[0])
-			emit(internal.AppConfig.LogTypeName_DNS, "Upstream DNS "+next.DNS[0])
+			internal.App.Event.Emit(internal.AppConfig.LogTypeName_DNS, "Upstream DNS "+next.DNS[0])
 		}
 		if line := next.String(); line != logged {
 			logged = line
-			emit(internal.AppConfig.LogTypeName_STATUS, line)
+			internal.App.Event.Emit(internal.AppConfig.LogTypeName_STATUS, line)
 		}
 	})
 }
@@ -32,10 +32,4 @@ func Stop() {
 	route.Unwatch()
 	dialer.TCPDialer = &net.Dialer{}
 	dialer.UDPDialer = &net.Dialer{}
-}
-
-func emit(event, msg string) {
-	if internal.App != nil {
-		internal.App.Event.Emit(event, msg)
-	}
 }

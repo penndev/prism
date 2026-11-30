@@ -23,7 +23,8 @@ func launchAgentPath() (string, error) {
 	return filepath.Join(dir, launchAgentLabel+".plist"), nil
 }
 
-func enable() error {
+// Enable 注册开机自启动。
+func (*Autostart) Enable() error {
 	path, err := launchAgentPath()
 	if err != nil {
 		return err
@@ -60,7 +61,8 @@ func enable() error {
 	return exec.Command("launchctl", "bootstrap", fmt.Sprintf("gui/%d", os.Getuid()), path).Run()
 }
 
-func disable() error {
+// Disable 取消开机自启动。
+func (*Autostart) Disable() error {
 	path, err := launchAgentPath()
 	if err != nil {
 		return err

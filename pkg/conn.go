@@ -4,11 +4,8 @@ import (
 	"net"
 )
 
-// WrapConn reports Read/Write byte counts via onRead/onWrite. Nil callbacks are skipped.
+// WrapConn reports Read/Write byte counts via onRead/onWrite.
 func WrapConn(conn net.Conn, onRead, onWrite func(int64)) net.Conn {
-	if conn == nil || (onRead == nil && onWrite == nil) {
-		return conn
-	}
 	return &countConn{Conn: conn, onRead: onRead, onWrite: onWrite}
 }
 
@@ -19,7 +16,7 @@ type countConn struct {
 
 func (c *countConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
-	if n > 0 && c.onRead != nil {
+	if n > 0 {
 		c.onRead(int64(n))
 	}
 	return n, err
@@ -27,7 +24,7 @@ func (c *countConn) Read(p []byte) (int, error) {
 
 func (c *countConn) Write(p []byte) (int, error) {
 	n, err := c.Conn.Write(p)
-	if n > 0 && c.onWrite != nil {
+	if n > 0 {
 		c.onWrite(int64(n))
 	}
 	return n, err

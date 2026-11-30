@@ -7,6 +7,10 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -30,6 +34,38 @@ class PrismVpnService : VpnService() {
     // 单线程执行器顺带保证启动和停止不会交错。
     private val worker = Executors.newSingleThreadExecutor()
 
+    // 底层物理网络的 IPv4 DNS，作为 fakeip 的上游。VPN 开着时 activeNetwork 是我们自己的 VPN
+    // （DNS 是 TUN_DNS），切换节点重启隧道时不能再读它，所以靠 networkCallback 跟踪底层网络。
+    @Volatile
+    private var upstream = ""
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            val dns = ipv4Dns(linkProperties)
+            if (dns.isEmpty() || dns == upstream) return
+            upstream = dns
+            // 没在运行时也可以设，下次 Engine.start 会用同一个值
+            Engine.setUpstream(dns)
+            if (running.get()) VpnController.emitDns("Upstream DNS $dns")
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val cm = getSystemService(ConnectivityManager::class.java)
+        // 服务在隧道起来之前创建，这时 activeNetwork 还是物理网络
+        upstream = ipv4Dns(cm.getLinkProperties(cm.activeNetwork))
+        // requestNetwork 跟踪系统选中的最佳非 VPN 网络，Wi-Fi 和蜂窝切换时会回调新网络。
+        // registerDefaultNetworkCallback 对 VPN 应用自己返回的是 VPN，不能用。
+        cm.requestNetwork(
+            NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build(),
+            networkCallback,
+        )
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             VpnController.ACTION_STOP -> worker.execute { stopTunnel() }
@@ -43,6 +79,7 @@ class PrismVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         worker.execute { stopTunnel() }
         worker.shutdown()
         // 给收尾留点时间，但不能无限占着主线程
@@ -69,8 +106,6 @@ class PrismVpnService : VpnService() {
             stopSelf()
             return
         }
-
-        val upstream = systemDnsIpv4()
 
         val builder = Builder()
             .setSession(getString(R.string.app_title))
@@ -190,9 +225,8 @@ class PrismVpnService : VpnService() {
         return false
     }
 
-    private fun systemDnsIpv4(): String {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return ""
-        val servers = cm.getLinkProperties(cm.activeNetwork)?.dnsServers ?: return ""
+    private fun ipv4Dns(linkProperties: LinkProperties?): String {
+        val servers = linkProperties?.dnsServers ?: return ""
         for (server in servers) {
             if (server.isLoopbackAddress || server.isAnyLocalAddress) continue
             val host = server.hostAddress ?: continue
@@ -260,7 +294,7 @@ class PrismVpnService : VpnService() {
 
         // 只是告诉系统「隧道内的 DNS 服务器是这个地址」。
         // 实际上所有目标端口 53 的 UDP 都在 Go 侧被 fakeip 无条件劫持，不看目标 IP，
-        // 真正的上游是 VPN 启动前抓到的系统 DNS（见 systemDnsIpv4）。
+        // 真正的上游是底层物理网络的 DNS（见 upstream）。
         private const val TUN_DNS = "8.8.8.8"
 
         private const val SHUTDOWN_WAIT_MS = 2000L

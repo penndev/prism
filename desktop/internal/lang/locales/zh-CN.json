@@ -23,7 +23,7 @@
   "settings.theme.system": "跟随系统",
   "settings.theme.light": "浅色模式",
   "settings.theme.dark": "深色模式",
-  "settings.pacOpenFailed": "打开浏览器失败",
+  "settings.openBrowserFailed": "打开浏览器失败",
   "settings.ruleTitle": "规则设置",
   "settings.startupOnBoot": "开机启动",
   "settings.startupOnBootDesc": "启动时自动运行本应用",
@@ -102,7 +102,6 @@
   "rules.db.missingFile": "缺少 file 字段",
   "rules.db.invalid": "无效的 ipregion.db",
   "rules.db.missing": "未找到 ipregion.db，请先下载或上传",
-  "storage.emptyKey": "key不能为空",
 
   "systray.showMainWindow": "显示主窗口",
   "systray.quit": "退出"

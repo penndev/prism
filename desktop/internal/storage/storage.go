@@ -2,9 +2,7 @@
 package storage
 
 import (
-	"desktop/internal/lang"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -48,9 +46,6 @@ func (s *Storage) GetSettings() (*Settings, error) {
 }
 
 func (s *Storage) SetServers(servers []ServerEntry) error {
-	if servers == nil {
-		servers = []ServerEntry{}
-	}
 	return s.putJSON(KeyServers, normalizeServers(servers))
 }
 
@@ -103,14 +98,14 @@ func (s *Storage) GetRuleConfig() (*RuleConfig, error) {
 
 // CachedRuleConfig 供连接路径使用：每条连接都要判地域规则，
 // 走 GetRuleConfig 就是每条连接一次 bbolt 只读事务。
-// 返回的 *RuleConfig 是共享只读副本，调用方不要改。
+// 返回的 *RuleConfig 是共享只读副本，调用方不要改。读库失败时返回空配置且不缓存，下次再读。
 func (s *Storage) CachedRuleConfig() *RuleConfig {
 	if c := ruleCache.Load(); c != nil {
 		return c
 	}
 	cfg, err := s.GetRuleConfig()
 	if err != nil {
-		return nil
+		return &RuleConfig{}
 	}
 	if cfg == nil {
 		// 没存过配置时也要缓存一个空值，否则每条连接还是会去查库
@@ -144,9 +139,6 @@ func (s *Storage) GetSelectedServer() (*ServerEntry, error) {
 }
 
 func (s *Storage) putJSON(key string, v any) error {
-	if key == "" {
-		return errors.New(lang.DefaultLang.T("storage.emptyKey"))
-	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -158,9 +150,6 @@ func (s *Storage) putJSON(key string, v any) error {
 }
 
 func (s *Storage) getJSON(key string, dest any) (found bool, err error) {
-	if key == "" {
-		return false, errors.New(lang.DefaultLang.T("storage.emptyKey"))
-	}
 	err = s.db.View(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte(bucketName))
 		v := b.Get([]byte(key))

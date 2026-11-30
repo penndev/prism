@@ -88,6 +88,8 @@ const { token } = theme.useToken();
   overflow: hidden;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.5;
+  padding-bottom: 2px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

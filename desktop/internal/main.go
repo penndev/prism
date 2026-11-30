@@ -21,7 +21,7 @@ func MainWindowSetPosition() {
 	}
 }
 
-func SetUPMainWindow() application.Window {
+func SetUPMainWindow() {
 	MainWindow = App.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Prism",
 		Width:            1000,
@@ -42,5 +42,4 @@ func SetUPMainWindow() application.Window {
 		MainWindow.Hide()
 		e.Cancel()
 	})
-	return MainWindow
 }

@@ -13,24 +13,19 @@ import (
 func (t *Tun) read(packet []byte) (int, error) {
 	t.devRM.Lock()
 	defer t.devRM.Unlock()
-	bufs := make([][]byte, 1)
-	bufs[0] = packet
-	sizes := make([]int, 1)
-	_, err := t.dev.Read(bufs, sizes, t.offset)
+	sizes := []int{0}
+	_, err := t.dev.Read([][]byte{packet}, sizes, t.offset)
 	return sizes[0], err
 }
 
 func (t *Tun) write(packet []byte) (int, error) {
 	t.devWM.Lock()
 	defer t.devWM.Unlock()
-	bufs := make([][]byte, 1)
-	bufs[0] = packet
-	return t.dev.Write(bufs, t.offset)
+	return t.dev.Write([][]byte{packet}, t.offset)
 }
 
 // 从tun读取数据包，并注入到gvisor中
 func (t *Tun) inbound(cancel context.CancelFunc) {
-	defer t.pumps.Done()
 	defer cancel()
 
 	consec := 0
@@ -68,7 +63,6 @@ func (t *Tun) inbound(cancel context.CancelFunc) {
 
 // 读取gvisor中数据包，并写入tun设备
 func (t *Tun) outbound(ctx context.Context) {
-	defer t.pumps.Done()
 	for {
 		pkt := t.ReadContext(ctx)
 		if pkt == nil {
@@ -81,10 +75,8 @@ func (t *Tun) outbound(ctx context.Context) {
 			_ = buf.Prepend(v)
 		}
 
-		_, err := t.write(buf.Flatten())
-		if err != nil {
+		if _, err := t.write(buf.Flatten()); err != nil {
 			log.Println("write error:", err)
-			// break
 		}
 		buf.Release()
 		pkt.DecRef()
@@ -96,7 +88,6 @@ func (t *Tun) Attach(dispatcher stack.NetworkDispatcher) {
 	t.Endpoint.Attach(dispatcher)
 	t.startOnce.Do(func() {
 		ctx, cancel := context.WithCancel(context.Background())
-		t.pumps.Add(2)
 		go t.outbound(ctx)
 		go t.inbound(cancel)
 	})

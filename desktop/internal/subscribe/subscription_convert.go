@@ -17,7 +17,11 @@ import (
 
 const maxSubscriptionBytes = 2 << 20
 
-func Convert(subURL string, subType string) ([]storage.ServerEntry, error) {
+// Subscribe 是 Wails 绑定服务。
+type Subscribe struct{}
+
+// Convert 拉取订阅并解析成节点列表。
+func (*Subscribe) Convert(subURL string, subType string) ([]storage.ServerEntry, error) {
 	subType = strings.ToLower(strings.TrimSpace(subType))
 	addr := strings.TrimSpace(subURL)
 	parsed, err := url.Parse(addr)

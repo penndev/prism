@@ -75,7 +75,7 @@ async function openRuleEditor() {
   try {
     await OpenExternalURL(`${settingsStore.webBaseURL}/rule/`);
   } catch (e) {
-    message.error(e?.message || t("settings.pacOpenFailed"));
+    message.error(e?.message || t("settings.openBrowserFailed"));
   }
 }
 

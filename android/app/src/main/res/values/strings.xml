@@ -5,7 +5,6 @@
     <string name="nav_rules">Rules</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_logs">Logs</string>
-    <string name="business_pending">Business logic not wired yet</string>
 
     <string name="settings_username">Username</string>
     <string name="settings_username_placeholder">Optional</string>
@@ -24,21 +23,18 @@
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_rule_title">Set proxy rules</string>
     <string name="settings_enable_log">Logging</string>
     <string name="settings_enable_log_desc">When off, the logs page stops recording</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
     <string name="settings_website">Website</string>
     <string name="settings_privacy">Privacy policy</string>
-    <string name="settings_save_success">Settings saved</string>
     <string name="settings_confirm">OK</string>
     <string name="lang_system">Follow system</string>
     <string name="lang_zh">简体中文</string>
     <string name="lang_en">English</string>
 
     <string name="server_list_title">Nodes</string>
-    <string name="server_list_no_auth">No auth</string>
     <string name="server_list_empty">No nodes yet</string>
     <string name="server_list_empty_hint">Tap the top-right icons to add a node or a subscription.</string>
     <string name="server_list_add">Add</string>
@@ -55,7 +51,6 @@
     <string name="server_list_remark">Remark</string>
     <string name="server_list_remark_placeholder">Optional</string>
     <string name="server_list_protocol">Protocol</string>
-    <string name="server_list_select_protocol">Select protocol</string>
     <string name="server_list_validate_host">Please enter address</string>
     <string name="server_list_validate_host_format">Format: host:port</string>
     <string name="server_list_validate_protocol">Please select protocol</string>
@@ -69,12 +64,8 @@
     <string name="server_list_duplicate">A node with the same protocol, credentials and address already exists</string>
     <string name="server_list_ping_failed">Ping failed</string>
     <string name="server_list_ping">Test</string>
-    <string name="server_list_ping_all">Test all latency</string>
     <string name="server_list_scan_one">Scan imports one node at a time</string>
-    <string name="server_list_scan_prompt">Scan a node QR code</string>
     <string name="server_list_imported">Imported %1$d nodes</string>
-    <string name="server_list_ping_all_done">Latency test finished for all nodes</string>
-    <string name="server_list_open_subscribe">Open subscribe batch editor</string>
     <string name="server_list_save">Save</string>
     <string name="server_list_ms">%1$dms</string>
 
@@ -90,20 +81,13 @@
     <string name="log_traffic_up">Upload</string>
     <string name="log_disabled_hint">Logging is off. Re-enable it in Settings.</string>
 
-    <string name="proxy_title">Proxy Panel</string>
-    <string name="proxy_current_label">Current node</string>
     <string name="proxy_no_selected">No node selected</string>
-    <string name="proxy_select_tip">Select a node below, then start</string>
-    <string name="proxy_start">Start</string>
-    <string name="proxy_stop">Stop</string>
     <string name="proxy_need_node">Select a node before starting</string>
     <string name="proxy_connected">Connected</string>
     <string name="proxy_disconnected">Disconnected</string>
     <string name="proxy_connecting">Connecting…</string>
     <string name="proxy_stopping">Disconnecting…</string>
 
-    <string name="rules_title">Rules</string>
-    <string name="rules_section">Rules</string>
     <string name="rules_entry_domain">Domain rules</string>
     <string name="rules_entry_domain_desc">Proxy, direct or block by domain</string>
     <string name="rules_entry_geo">Geo rules</string>
@@ -121,16 +105,14 @@
     <string name="rules_entry_ip">IP rules</string>
     <string name="rules_entry_ip_desc">Proxy, direct or block by IP range</string>
     <string name="rules_ip_title">IP rules</string>
-    <string name="rules_ip_hint">One range per line, such as 91.108.16.0/22, or a single IP. Proxied by default; actions work like domain rules, and narrower ranges win. Only applies to connections made directly to an IP.</string>
-    <string name="rules_ip_placeholder">91.108.16.0/22</string>
+    <string name="rules_ip_hint">One range or single IP per line, proxied by default. Append ,DIRECT to connect directly, ,REJECT to block, or ,PROXY to proxy. Narrower ranges win. Only applies to connections made directly to an IP.</string>
+    <string name="rules_ip_placeholder">192.0.2.0/24</string>
     <string name="rules_ip_count">%1$d ranges</string>
     <string name="rules_geo_title">Geo rules</string>
     <string name="rules_geo_desc">Checked regions go direct. Unchecked regions use the proxy. With no IP database, everything uses the proxy.</string>
     <string name="rules_geo_all_proxy">All proxy</string>
     <string name="rules_db_label">IP database</string>
     <string name="rules_db_missing">ipregion.db not found. Download or upload it first.</string>
-    <string name="rules_db_hint">Download ipregion.db</string>
-    <string name="rules_db_page">https://github.com/penndev/gopkg/tree/main/ipregion</string>
     <string name="rules_db_status">%1$s · %2$s · %3$d regions</string>
     <string name="rules_db_url_label">Download URL</string>
     <string name="rules_db_url">https://…</string>
@@ -148,13 +130,9 @@
     <string name="rules_select_all">Select all</string>
     <string name="rules_invert">Invert</string>
     <string name="rules_area_filter">Search country/region</string>
-    <string name="rules_area_empty">IP database is not open, so regions cannot be listed</string>
     <string name="rules_selected_count">%1$d regions selected</string>
 
     <string name="subscribe_title">Subscription</string>
-    <string name="subscribe_desc">Prism and Shadowrocket subscriptions, or JSON exported from desktop.</string>
-    <string name="subscribe_import_title">Import from subscription</string>
-    <string name="subscribe_import_desc">Parse and preview first, then overwrite the current list.</string>
     <string name="subscribe_type">Type</string>
     <string name="subscribe_type_placeholder">Select</string>
     <string name="subscribe_url_label">URL</string>
@@ -168,25 +146,14 @@
     <string name="subscribe_url_placeholder">https://… or paste content</string>
     <string name="subscribe_parse">Parse</string>
     <string name="subscribe_import_file">Import JSON</string>
-    <string name="subscribe_paste">Paste</string>
     <string name="subscribe_scan">Scan QR code</string>
     <string name="subscribe_scan_cancel">Back</string>
     <string name="subscribe_scan_saved">Link saved for now</string>
     <string name="subscribe_scan_prompt">Scan the subscription QR code</string>
-    <string name="subscribe_list_title">Saved nodes</string>
-    <string name="subscribe_export">Export JSON</string>
-    <string name="subscribe_preview_title">Preview</string>
     <string name="subscribe_preview_meta">From %1$s · %2$d nodes</string>
     <string name="subscribe_confirm">Save subscription</string>
-    <string name="subscribe_confirm_title">Save this subscription?</string>
-    <string name="subscribe_confirm_content">Update the subscription with %1$d parsed nodes. Manually added nodes stay.</string>
-    <string name="subscribe_confirm_ok">Save</string>
-    <string name="subscribe_parsed">Parsed %1$d nodes. Confirm to save.</string>
     <string name="subscribe_imported">Imported %1$d nodes</string>
-    <string name="subscribe_exported">Exported</string>
     <string name="subscribe_source_url">subscription</string>
-    <string name="subscribe_source_file">file</string>
-    <string name="subscribe_current_count">%1$d nodes saved</string>
     <string name="subscribe_error_url">Enter a subscription URL or content</string>
     <string name="subscribe_error_empty">Subscription content is empty</string>
     <string name="subscribe_error_type">Unsupported subscription type</string>
@@ -196,20 +163,9 @@
     <string name="subscribe_error_fetch">Could not fetch the subscription</string>
     <string name="subscribe_error_no_preview">Parse a subscription first</string>
     <string name="subscribe_error_unknown">Import failed</string>
-    <string name="subscribe_error_clipboard">Clipboard is empty</string>
     <string name="subscribe_error_file">Could not read the file</string>
-    <string name="subscribe_error_export_empty">Nothing to export</string>
 
-    <string name="status_ready">Loaded %1$d nodes</string>
-    <string name="status_node_cleared">Current node cleared</string>
-    <string name="status_node_selected">Selected %1$s</string>
-    <string name="status_vpn_starting">Starting VPN (%1$s)</string>
-    <string name="status_started">Started %1$s</string>
-    <string name="status_stopped">Stopped</string>
-    <string name="vpn_started">Local VPN connected</string>
-    <string name="vpn_establish_failed">Could not create the VPN interface</string>
     <string name="vpn_permission_denied">VPN permission denied</string>
     <string name="vpn_channel_name">VPN</string>
     <string name="vpn_notification_text">Local VPN is running</string>
-    <string name="status_imported">Imported %1$d nodes</string>
 </resources>

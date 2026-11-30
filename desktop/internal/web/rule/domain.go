@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
@@ -15,9 +15,8 @@ import (
 	"github.com/penndev/prism/fakeip"
 )
 
-// domainRoutes 是域名到 engine.RouteXxx 的映射。
-var domainRoutes = map[string]int{}
-var domainMu sync.RWMutex
+// domainRoutes 是域名到 engine.RouteXxx 的映射，整张表替换，不原地改。
+var domainRoutes atomic.Pointer[map[string]int]
 
 // setDomainMap 解析 "域名[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
 func setDomainMap(text string) {
@@ -33,9 +32,7 @@ func setDomainMap(text string) {
 		}
 		next[d] = parseAction(action)
 	}
-	domainMu.Lock()
-	domainRoutes = next
-	domainMu.Unlock()
+	domainRoutes.Store(&next)
 }
 
 // parseAction 把规则行逗号后的动作转成 engine.RouteXxx，缺省或写错都按代理。
@@ -52,10 +49,12 @@ func parseAction(action string) int {
 
 // MatchDomain 按域名自身、再逐级父域查规则表，返回命中的动作。
 func MatchDomain(name string) (int, bool) {
-	domainMu.RLock()
-	defer domainMu.RUnlock()
+	routes := domainRoutes.Load()
+	if routes == nil {
+		return 0, false
+	}
 	for name != "" {
-		if route, ok := domainRoutes[name]; ok {
+		if route, ok := (*routes)[name]; ok {
 			return route, true
 		}
 		_, parent, ok := strings.Cut(name, ".")

@@ -9,8 +9,7 @@ import (
 
 var App *application.App
 
-func SetUPApp(services []application.Service) (*application.App, error) {
-
+func SetUPApp(services []application.Service) *application.App {
 	App = application.New(application.Options{
 		Name:        "Prism",
 		Description: "Prism APP",
@@ -24,5 +23,5 @@ func SetUPApp(services []application.Service) (*application.App, error) {
 		},
 	})
 	SetUPMainWindow()
-	return App, nil
+	return App
 }

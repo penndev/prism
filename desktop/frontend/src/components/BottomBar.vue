@@ -1,47 +1,24 @@
 <template>
   <div class="bottom-area">
-    <StatusPanel
-      v-show="activePanel === PANEL_NAMES.STATUS"
-      :panelHeightPx="panelHeightPx"
-      :onClose="closePanel"
-      :startResize="startResize"
-    />
+    <!-- 用 v-show 让三个面板一直挂着，收起时也在记日志 -->
     <LogPanel
-      v-show="activePanel === PANEL_NAMES.LOG"
-      kind="connection"
+      v-for="kind in LOG_KINDS"
+      v-show="activePanel === kind"
+      :key="kind"
+      :kind="kind"
       :panelHeightPx="panelHeightPx"
-      :onClose="closePanel"
+      :onClose="() => (activePanel = null)"
       :startResize="startResize"
     />
-    <LogPanel
-      v-show="activePanel === PANEL_NAMES.DNS"
-      kind="dns"
-      :panelHeightPx="panelHeightPx"
-      :onClose="closePanel"
-      :startResize="startResize"
-    />
-    <!-- 底部状态栏：状态日志 | 连接日志 | DNS 日志 -->
     <div class="status-bar">
       <span
+        v-for="kind in LOG_KINDS"
+        :key="kind"
         class="status-item"
-        :class="{ active: activePanel === PANEL_NAMES.STATUS }"
-        @click="togglePanel(PANEL_NAMES.STATUS)"
+        :class="{ active: activePanel === kind }"
+        @click="activePanel = activePanel === kind ? null : kind"
       >
-        {{ t("log.statusTitle") }}
-      </span>
-      <span
-        class="status-item"
-        :class="{ active: activePanel === PANEL_NAMES.LOG }"
-        @click="togglePanel(PANEL_NAMES.LOG)"
-      >
-        {{ t("log.connectionTitle") }}
-      </span>
-      <span
-        class="status-item"
-        :class="{ active: activePanel === PANEL_NAMES.DNS }"
-        @click="togglePanel(PANEL_NAMES.DNS)"
-      >
-        {{ t("log.dnsTitle") }}
+        {{ t(`log.${kind}Title`) }}
       </span>
       <span class="status-spacer" />
       <span
@@ -67,18 +44,13 @@ import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { theme } from "ant-design-vue";
 import { ArrowDownOutlined, ArrowUpOutlined } from "@ant-design/icons-vue";
 import { t } from "@/locale";
-import StatusPanel from "./bottombar/StatusPanel.vue";
 import LogPanel from "./bottombar/LogPanel.vue";
 import { TrafficBytes } from "@bindings/desktop/internal/proxy/proxy";
 import { startAxisResize } from "@/utils";
 
 const PANEL_HEIGHT_MIN = 80;
 const PANEL_HEIGHT_MAX = 480;
-const PANEL_NAMES = {
-  STATUS: "status",
-  LOG: "log",
-  DNS: "dns",
-};
+const LOG_KINDS = ["status", "connection", "dns"];
 
 const activePanel = ref(null);
 const panelHeight = ref(160);
@@ -99,15 +71,6 @@ function startResize(e) {
     },
   });
 }
-
-function togglePanel(name) {
-  activePanel.value = activePanel.value === name ? null : name;
-}
-
-function closePanel() {
-  activePanel.value = null;
-}
-
 
 const readSpeedText = ref("0 B/s");
 const writeSpeedText = ref("0 B/s");
@@ -164,15 +127,12 @@ async function sampleTraffic() {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   trafficTimer = window.setInterval(sampleTraffic, 1000);
 });
 
 onBeforeUnmount(() => {
-  if (trafficTimer !== null) {
-    window.clearInterval(trafficTimer);
-    trafficTimer = null;
-  }
+  window.clearInterval(trafficTimer);
 });
 </script>
 

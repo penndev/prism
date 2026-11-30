@@ -2,6 +2,7 @@ package fakeip
 
 import (
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -30,8 +31,10 @@ var (
 	ipv6Allocator addressAllocator
 
 	shouldFakeDomain func(string) bool
-	dnsForwarder     transport.HandleConnect
 	dnsUpstream      = DefaultUpstream
+
+	fakeIPv4Prefix = netip.MustParsePrefix(FakeIPv4CIDR)
+	fakeIPv6Prefix = netip.MustParsePrefix(FakeIPv6CIDR)
 )
 
 func init() {
@@ -54,22 +57,18 @@ func init() {
 		hostToAddress: ttlmap.New(),
 		addressToHost: ttlmap.New(),
 	}
-	dnsForwarder = transport.Local()
+}
+
+// Contains reports whether addr falls in the synthetic IPv4 or IPv6 range.
+func Contains(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	return fakeIPv4Prefix.Contains(addr) || fakeIPv6Prefix.Contains(addr)
 }
 
 // SetNeedFake sets the predicate that selects domains for synthetic answers.
 func SetNeedFake(shouldFake func(domain string) bool) {
 	configMu.Lock()
 	shouldFakeDomain = shouldFake
-	configMu.Unlock()
-}
-
-// SetHandleConnect sets the connection handler used to reach the DNS upstream.
-func SetHandleConnect(connect transport.HandleConnect) {
-	configMu.Lock()
-	if connect != nil {
-		dnsForwarder = connect
-	}
 	configMu.Unlock()
 }
 
@@ -85,6 +84,13 @@ func SetUpstream(address string) {
 	configMu.Lock()
 	dnsUpstream = address
 	configMu.Unlock()
+}
+
+// Upstream returns the current DNS server (host:port).
+func Upstream() string {
+	configMu.RLock()
+	defer configMu.RUnlock()
+	return dnsUpstream
 }
 
 // Lookup returns the domain associated with a synthetic IPv4 or IPv6 address.
@@ -153,21 +159,14 @@ func Answer(query []byte) ([]byte, error) {
 		}
 	}
 
-	configMu.RLock()
-	connect := dnsForwarder
-	upstream := dnsUpstream
-	configMu.RUnlock()
-	if connect == nil {
-		connect = transport.Local()
-	}
-
 	packed, err := request.Pack()
 	if err != nil {
 		return nil, err
 	}
+	upstream := Upstream()
 	client, server := net.Pipe()
 	go func() {
-		_ = connect(server, "udp", upstream)
+		_ = transport.Local()(server, "udp", upstream)
 		_ = server.Close()
 	}()
 	defer client.Close()

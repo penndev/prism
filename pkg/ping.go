@@ -14,9 +14,6 @@ import (
 	"github.com/penndev/prism/transport"
 )
 
-// PingTimeout is the max wait for a latency test (desktop / Android / iOS).
-const PingTimeout = 5 * time.Second
-
 // Ping measures HTTP TTFB through the proxy in proxyURL.
 // latencyHost is host or host:port (default port 80).
 func Ping(proxyURL *url.URL, latencyHost string) (time.Duration, error) {
@@ -36,7 +33,7 @@ func Ping(proxyURL *url.URL, latencyHost string) (time.Duration, error) {
 	dialAddr := net.JoinHostPort(host, strconv.Itoa(port))
 	hostHdr := host
 	if port != 80 {
-		hostHdr = net.JoinHostPort(host, strconv.Itoa(port))
+		hostHdr = dialAddr
 	}
 
 	httpReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
@@ -67,8 +64,9 @@ func Ping(proxyURL *url.URL, latencyHost string) (time.Duration, error) {
 		overCH <- handle(c1, "tcp", dialAddr)
 	}()
 
+	// 读写都受这个期限约束，下面的 Read 最迟到点就返回超时，不需要另外计时。
 	start := time.Now()
-	_ = c2.SetDeadline(start.Add(PingTimeout))
+	_ = c2.SetDeadline(start.Add(5 * time.Second))
 	if _, err := c2.Write(buf.Bytes()); err != nil {
 		return 0, err
 	}
@@ -78,15 +76,8 @@ func Ping(proxyURL *url.URL, latencyHost string) (time.Duration, error) {
 		overCH <- err
 	}()
 
-	timer := time.NewTimer(PingTimeout)
-	defer timer.Stop()
-	select {
-	case err := <-overCH:
-		if err != nil {
-			return 0, err
-		}
-		return time.Since(start), nil
-	case <-timer.C:
-		return 0, fmt.Errorf("timeout")
+	if err := <-overCH; err != nil {
+		return 0, err
 	}
+	return time.Since(start), nil
 }

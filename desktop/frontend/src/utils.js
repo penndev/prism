@@ -60,39 +60,20 @@ export function startAxisResize(e, opts) {
 
 /** 写入 storage 前剥离所有 _ 开头的运行时字段（如 _id、_latency） */
 export function stripForStorage(row) {
-  if (!row || typeof row !== "object") return row;
   return Object.fromEntries(
     Object.entries(row).filter(([key]) => !key.startsWith("_")),
   );
 }
 
-/** 协议名规范为 socks5 / socks5s / http / https */
-export function canonicalProtocol(raw) {
-  const key = String(raw || "")
-    .trim()
-    .toLowerCase();
-  switch (key) {
-    case "socks5":
-    case "socks5s":
-    case "http":
-    case "https":
-      return key;
-    default:
-      return "socks5";
-  }
-}
-
-/** 拓展服务器 item：补全 _id（代理 URL）并保留 _latency 等运行时字段 */
+/** 拓展服务器 item：补全 _id（代理 URL）并保留 _latency 等运行时字段。protocol 已由后端规范过。 */
 export function extendServerItem(row) {
   const persisted = stripForStorage(row);
-  const protocol = canonicalProtocol(persisted.protocol);
   // 账号密码必须编码：含 @ : / 会让后端 url.Parse 解析出错误的 host，含非法 % 转义会直接报错。
   const username = encodeURIComponent(persisted.username || "");
   const password = encodeURIComponent(persisted.password || "");
   return {
     ...persisted,
-    protocol,
-    _id: `${protocol}://${username}:${password}@${persisted.host}`,
+    _id: `${persisted.protocol}://${username}:${password}@${persisted.host}`,
     ...(row._latency !== undefined ? { _latency: row._latency } : {}),
   };
 }

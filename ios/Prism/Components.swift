@@ -95,11 +95,3 @@ struct PreferenceDivider: View {
         Divider().padding(.leading, 16)
     }
 }
-
-struct Hairline: View {
-    var body: some View {
-        Rectangle()
-            .fill(Color(.separator).opacity(0.4))
-            .frame(height: 0.5)
-    }
-}

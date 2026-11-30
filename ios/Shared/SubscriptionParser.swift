@@ -50,24 +50,6 @@ enum SubscriptionParser {
         return servers[0]
     }
 
-    static func exportJson(_ servers: [ServerItem]) -> String {
-        let arr: [[String: String]] = servers.map { server in
-            [
-                "host": server.host,
-                "remark": server.remark,
-                "username": server.username,
-                "password": server.password,
-                "protocol": server.protocolName,
-            ]
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(arr),
-              let text = String(data: data, encoding: .utf8)
-        else { return "[]" }
-        return text
-    }
-
     static func normalizeProtocol(_ raw: String) -> String {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if key == "socks5-tls" { return "socks5s" }

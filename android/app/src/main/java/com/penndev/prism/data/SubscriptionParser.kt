@@ -42,21 +42,6 @@ object SubscriptionParser {
         return servers.first()
     }
 
-    fun exportJson(servers: List<ServerItem>): String {
-        val arr = JSONArray()
-        servers.forEach { server ->
-            arr.put(
-                JSONObject()
-                    .put("host", server.host)
-                    .put("remark", server.remark)
-                    .put("username", server.username)
-                    .put("password", server.password)
-                    .put("protocol", server.protocol),
-            )
-        }
-        return arr.toString(2)
-    }
-
     fun normalizeProtocol(raw: String): String {
         val key = raw.trim().lowercase()
         if (key == "socks5-tls") return "socks5s"
