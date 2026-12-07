@@ -18,18 +18,30 @@ import (
 // domainRoutes 是域名到 engine.RouteXxx 的映射，整张表替换，不原地改。
 var domainRoutes atomic.Pointer[map[string]int]
 
+// domainKey 返回这一行的域名，规则表和保存时的去重用同一个键。
+// 空行、注释、非法域名返回空字符串。大小写和前导点不算不同域名。
+func domainKey(line string) string {
+	d, _, _ := strings.Cut(strings.TrimSpace(line), ",")
+	d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), ".")
+	if d == "" || strings.HasPrefix(d, "!") {
+		return ""
+	}
+	if _, ok := dns.IsDomainName(d); !ok {
+		return ""
+	}
+	return d
+}
+
 // setDomainMap 解析 "域名[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
+// 同一域名后出现的行覆盖前面的。
 func setDomainMap(text string) {
 	next := make(map[string]int)
 	for _, line := range strings.Split(text, "\n") {
-		d, action, _ := strings.Cut(strings.TrimSpace(line), ",")
-		d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), ".")
-		if d == "" || strings.HasPrefix(d, "!") {
+		d := domainKey(line)
+		if d == "" {
 			continue
 		}
-		if _, ok := dns.IsDomainName(d); !ok {
-			continue
-		}
+		_, action, _ := strings.Cut(strings.TrimSpace(line), ",")
 		next[d] = parseAction(action)
 	}
 	domainRoutes.Store(&next)

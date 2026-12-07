@@ -34,21 +34,38 @@ function enqueue(task) {
   return run;
 }
 
+// 服务端会去掉重复规则。只在文本还是发出去的那一版时写回，避免覆盖保存期间的新输入。
+function replaceIfUnedited(el, sent, cleaned, render) {
+  if (typeof cleaned !== "string" || el.value !== sent || el.value === cleaned) return;
+  const start = el.selectionStart;
+  const end = el.selectionEnd;
+  el.value = cleaned;
+  if (document.activeElement === el) {
+    el.setSelectionRange(Math.min(start, cleaned.length), Math.min(end, cleaned.length));
+  }
+  render();
+}
+
 let saveTimer;
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     $("saveStatus").textContent = t("status.saving");
-    enqueue(() =>
-      api("/rule/api/config", {
+    enqueue(() => {
+      const domains = $("domainText").value;
+      const ipRules = $("ipText").value;
+      return api("/rule/api/config", {
         method: "PUT",
         json: {
           areaIds: state.db ? [...state.areaIds] : [],
-          domains: $("domainText").value,
-          ipRules: $("ipText").value,
+          domains,
+          ipRules,
         },
-      }),
-    ).then(
+      }).then((saved) => {
+        replaceIfUnedited($("domainText"), domains, saved.domains, renderDomainStats);
+        replaceIfUnedited($("ipText"), ipRules, saved.ipRules, renderIpStats);
+      });
+    }).then(
       () => ($("saveStatus").textContent = t("status.saved")),
       (e) => ($("saveStatus").textContent = e.message),
     );
