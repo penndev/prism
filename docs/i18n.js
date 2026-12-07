@@ -11,6 +11,9 @@ const messages = {
     assetDomainTitle: "域名规则",
     assetDomainBody:
       "一份需要走代理的域名列表，一行一个，按后缀匹配。写 google.com 时，www.google.com 也会命中。在 TUN 或移动端 VPN 下，命中的连接一定走代理，不再按 IP 地域判断。",
+    assetIpTitle: "IP 段规则",
+    assetIpBody:
+      "一行一个网段或单个 IP，默认走代理。只对直接连到 IP 的连接生效，范围更小的网段优先。域名规则没命中时才看这里。",
     assetGeoTitle: "地域 IP 库",
     assetGeoBody:
       "没有命中域名规则的连接默认走代理。导入这个库之后，勾选的地区直连，没勾选的仍走代理。没有库时全部走代理。下载后在规则页导入。",
@@ -75,7 +78,7 @@ const messages = {
     ruleOpen:
       "规则决定哪些流量走远程节点、哪些直连。桌面端：选好节点后点代理面板右上角漏斗打开规则页（地址形如 <code>http://127.0.0.1:1080/rule/</code>）。移动端：底部「规则」页。改完自动保存。",
     ruleOrder:
-      "判定分两层，<strong>先看域名，再看 IP 地域</strong>。",
+      "判定顺序是<strong>域名、IP 段、IP 地域</strong>。命中一层就不再往下看。",
     ruleDomainTitle: "域名规则",
     ruleDomain:
       "只填<strong>需要代理</strong>的域名，不需要代理的不必写。格式：",
@@ -89,9 +92,16 @@ const messages = {
     ruleDomainTun:
       "TUN / 移动端 VPN 下，命中域名的连接<strong>一定走代理</strong>，不再套用地域。",
     ruleDomainHint: "点击链接下载：",
+    ruleIpTitle: "IP 段规则",
+    ruleIp: "域名没有命中、且目标是 IP 时，按网段判断。格式：",
+    ruleIpLine: "一行一个网段或单个 IP，例如 <code>91.108.16.0/22</code>、<code>1.1.1.1</code>。",
+    ruleIpAction: "默认走代理。行尾可加 <code>,DIRECT</code> 直连、<code>,REJECT</code> 拒绝、<code>,PROXY</code> 代理。",
+    ruleIpNarrow: "范围更小的网段优先。",
+    ruleIpDirect: "目标是域名时不会命中，只对直接访问 IP 的连接生效。",
+    ruleIpHint: "点击链接下载：",
     ruleGeoTitle: "IP 地域规则",
     ruleGeo:
-      "没命中域名规则的请求默认走代理。只有勾选了地区，才会按目标 IP 查地域库。",
+      "域名和 IP 段都没命中时，默认走代理。只有勾选了地区，才会按目标 IP 查地域库。",
     ruleGlobal:
       "<strong>没有勾选，或没有 IP 库</strong>：全部走代理。",
     ruleRegion:
@@ -149,6 +159,9 @@ const messages = {
     assetDomainTitle: "Domain rules",
     assetDomainBody:
       "A list of domains that should use the proxy, one per line, matched by suffix. google.com also matches www.google.com. In TUN or the mobile VPN, a hit always uses the proxy and skips geo.",
+    assetIpTitle: "IP range rules",
+    assetIpBody:
+      "One range or single IP per line, proxied by default. Applies only to connections made directly to an IP; narrower ranges win. Used when no domain rule matches.",
     assetGeoTitle: "Geo IP database",
     assetGeoBody:
       "Connections that missed the domain list use the proxy. After you import this database, checked regions go direct and unchecked regions still use the proxy. With no database, everything uses the proxy. Download it and import it on the rules page.",
@@ -214,7 +227,7 @@ const messages = {
     ruleOpen:
       "Rules decide what goes through the remote node and what stays direct. Desktop: after a node is selected, the funnel on the proxy panel opens the rules page (URL like <code>http://127.0.0.1:1080/rule/</code>). Mobile: the Rules tab. Changes save automatically.",
     ruleOrder:
-      "Evaluation has two layers: <strong>domain first, then IP geo</strong>.",
+      "Rules are checked in order: <strong>domain, IP range, then IP geo</strong>. The first hit wins.",
     ruleDomainTitle: "Domain rules",
     ruleDomain:
       "List only domains that <strong>should</strong> use the proxy. Leave out names that should stay direct. Format:",
@@ -228,9 +241,16 @@ const messages = {
     ruleDomainTun:
       "In TUN or the mobile VPN, a domain hit <strong>always uses the proxy</strong> — geo is skipped.",
     ruleDomainHint: "Click the link to download: ",
+    ruleIpTitle: "IP range rules",
+    ruleIp: "When no domain rule matches and the target is an IP, the range list is used. Format:",
+    ruleIpLine: "One range or single IP per line, e.g. <code>91.108.16.0/22</code> or <code>1.1.1.1</code>.",
+    ruleIpAction: "Proxied by default. Append <code>,DIRECT</code>, <code>,REJECT</code>, or <code>,PROXY</code>.",
+    ruleIpNarrow: "A narrower range wins over the wider one that contains it.",
+    ruleIpDirect: "Domain targets do not match. This only applies to connections made directly to an IP.",
+    ruleIpHint: "Click the link to download: ",
     ruleGeoTitle: "IP geo rules",
     ruleGeo:
-      "Requests that missed the domain rules use the proxy. The IP database is consulted only when some regions are checked.",
+      "When neither a domain nor an IP range matches, the request uses the proxy. The IP database is consulted only when some regions are checked.",
     ruleGlobal:
       "<strong>Nothing checked, or no IP database</strong>: everything uses the proxy.",
     ruleRegion:
