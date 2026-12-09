@@ -1,55 +1,97 @@
 <template>
   <div class="server-panel">
     <div class="panel-head">
-      <span>{{ t("serverList.title") }}</span>
+      <span class="panel-head-left">
+        <span class="panel-title">{{
+          selecting
+            ? t("serverList.selectedCount").replace(
+                "{count}",
+                String(checked.size),
+              )
+            : t("serverList.title")
+        }}</span>
+        <button
+          v-if="selecting"
+          type="button"
+          :title="t('serverList.deleteCancelText')"
+          @click="exitSelecting"
+        >
+          <CloseOutlined />
+        </button>
+        <button
+          v-else
+          type="button"
+          :title="t('serverList.select')"
+          :disabled="servers.length === 0"
+          @click="selecting = true"
+        >
+          <CheckSquareOutlined />
+        </button>
+      </span>
       <span class="panel-head-actions">
-        <button
-          type="button"
-          :title="t('serverList.addButton')"
-          @click="edit.open()"
-        >
-          <PlusOutlined />
-        </button>
-        <button
-          type="button"
-          :title="t('serverList.addSubscribe')"
-          @click="openSubscribe()"
-        >
-          <!-- antd 没有 RSS 图标，按 Outlined 的细线风格画 -->
-          <svg
-            class="head-icon"
-            viewBox="0.9 0.9 22.2 22.2"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            aria-hidden="true"
+        <template v-if="selecting">
+          <button type="button" class="text" @click="toggleAll">
+            {{ t("serverList.selectAll") }}
+          </button>
+          <button
+            type="button"
+            :title="t('serverList.deleteOkText')"
+            :disabled="checked.size === 0"
+            :class="{ danger: checked.size > 0 }"
+            @click="confirmBatchDelete"
           >
-            <circle cx="5" cy="19" r="1.4" fill="currentColor" stroke="none" />
-            <path d="M4 11a9 9 0 0 1 9 9" />
-            <path d="M4 4a16 16 0 0 1 16 16" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          :title="t('serverList.pingAll')"
-          :disabled="servers.length === 0 || pingingAll"
-          @click="pingAllServers"
-        >
-          <svg
-            class="head-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            aria-hidden="true"
+            <DeleteOutlined />
+          </button>
+        </template>
+        <template v-else>
+          <button
+            type="button"
+            :title="t('serverList.addButton')"
+            @click="edit.open()"
           >
-            <path
-              d="M4 20.6v-4.2M9.33 20.6v-7.8M14.67 20.6v-11.6M20 20.6V3.4"
-            />
-          </svg>
-        </button>
+            <PlusOutlined />
+          </button>
+          <button
+            type="button"
+            :title="t('serverList.addSubscribe')"
+            @click="openSubscribe()"
+          >
+            <!-- antd 没有 RSS 图标，按 Outlined 的细线风格画 -->
+            <svg
+              class="head-icon"
+              viewBox="0.9 0.9 22.2 22.2"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="5" cy="19" r="1.4" fill="currentColor" stroke="none" />
+              <path d="M4 11a9 9 0 0 1 9 9" />
+              <path d="M4 4a16 16 0 0 1 16 16" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            :title="t('serverList.pingAll')"
+            :disabled="servers.length === 0 || pingingAll"
+            @click="pingAllServers"
+          >
+            <svg
+              class="head-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 20.6v-4.2M9.33 20.6v-7.8M14.67 20.6v-11.6M20 20.6V3.4"
+              />
+            </svg>
+          </button>
+        </template>
       </span>
     </div>
     <div class="list" v-if="servers.length > 0 || subscriptions.length > 0">
@@ -59,7 +101,9 @@
           :key="i"
           :item="item"
           :active="item._id === selectedId"
-          @pick="serverStore.selectedServer = stripForStorage(item)"
+          :checking="selecting"
+          :checked="checked.has(servers.indexOf(item))"
+          @pick="onPick(item)"
           @menu="(key) => onRowMenu(item, key)"
         />
       </div>
@@ -81,7 +125,7 @@
           <span v-else class="sub-count">{{
             groups.get(s.id)?.length ?? 0
           }}</span>
-          <a-dropdown :trigger="['click']">
+          <a-dropdown v-if="!selecting" :trigger="['click']">
             <button type="button" class="more" @click.stop>
               <MoreOutlined />
             </button>
@@ -106,7 +150,9 @@
             :key="i"
             :item="item"
             :active="item._id === selectedId"
-            @pick="serverStore.selectedServer = stripForStorage(item)"
+            :checking="selecting"
+            :checked="checked.has(servers.indexOf(item))"
+            @pick="onPick(item)"
             @menu="(key) => onRowMenu(item, key)"
           />
         </template>
@@ -219,6 +265,9 @@
 <script setup>
 import { computed, ref, reactive, onMounted } from "vue";
 import {
+  CheckSquareOutlined,
+  CloseOutlined,
+  DeleteOutlined,
   DownOutlined,
   LoadingOutlined,
   MoreOutlined,
@@ -243,6 +292,9 @@ const settingsStore = useSettingsStore();
 
 const servers = ref([]);
 const subscriptions = ref([]);
+const selecting = ref(false);
+// 节点允许内容重复，不能用 _id 当勾选键。用列表下标，测速回写那一行时勾选还在。
+const checked = ref(new Set());
 const pingingAll = ref(false);
 const refreshingId = ref("");
 const collapsed = reactive(new Set());
@@ -261,11 +313,15 @@ const selectedId = computed(() =>
 /** 整体替换节点列表并写入存储；写入失败时还原，否则界面已经改了而存储里还是旧的 */
 async function saveServers(next) {
   const backup = servers.value;
+  const backupChecked = checked.value;
   servers.value = next.map(extendServerItem);
+  // 整表替换后下标对不上原来的行。和列表一起改，避免保存完成前勾到别的行。
+  if (selecting.value) checked.value = new Set();
   try {
     await Storage.SetServers(servers.value.map(stripForStorage));
   } catch (e) {
     servers.value = backup;
+    checked.value = backupChecked;
     throw e;
   }
 }
@@ -320,6 +376,55 @@ async function pingAllServers() {
   } finally {
     pingingAll.value = false;
   }
+}
+
+function exitSelecting() {
+  selecting.value = false;
+  checked.value = new Set();
+}
+
+function onPick(item) {
+  if (!selecting.value) {
+    serverStore.selectedServer = stripForStorage(item);
+    return;
+  }
+  const i = servers.value.indexOf(item);
+  if (i < 0) return;
+  const next = new Set(checked.value);
+  if (next.has(i)) next.delete(i);
+  else next.add(i);
+  checked.value = next;
+}
+
+function toggleAll() {
+  checked.value =
+    checked.value.size === servers.value.length
+      ? new Set()
+      : new Set(servers.value.keys());
+}
+
+function confirmBatchDelete() {
+  const n = checked.value.size;
+  if (n === 0) return;
+  Modal.confirm({
+    title: t("serverList.deleteTitle"),
+    content: t("serverList.batchDeleteContent").replace("{count}", String(n)),
+    okType: "danger",
+    okText: t("serverList.deleteOkText"),
+    cancelText: t("serverList.deleteCancelText"),
+    async onOk() {
+      const next = servers.value.filter((_, i) => !checked.value.has(i));
+      exitSelecting();
+      try {
+        await saveServers(next);
+      } catch (e) {
+        message.error(e?.message || t("serverList.operationFailed"));
+        return;
+      }
+      dropMissingSelection();
+      message.success(t("serverList.deleteSuccess"));
+    },
+  });
 }
 
 function onRowMenu(item, key) {
@@ -566,12 +671,27 @@ onMounted(async () => {
     font-weight: 600;
   }
 
+  .panel-head-left {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .panel-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .panel-head-actions {
     display: flex;
     align-items: center;
     gap: 2px;
   }
 
+  .panel-head-left button,
   .panel-head-actions button,
   .more {
     width: 28px;
@@ -596,6 +716,22 @@ onMounted(async () => {
     &:disabled {
       color: v-bind("token.colorTextDisabled");
       cursor: not-allowed;
+    }
+
+    &.text {
+      width: auto;
+      padding: 0 6px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    &.danger:not(:disabled) {
+      color: v-bind("token.colorError");
+
+      &:hover {
+        color: v-bind("token.colorError");
+      }
     }
 
     // 和 antd 图标一样占 1em；各 SVG 的 viewBox 已裁到图形占框 80%，和 PlusOutlined 一致。

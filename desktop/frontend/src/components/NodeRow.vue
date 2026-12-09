@@ -1,6 +1,17 @@
 <template>
-  <div class="node" :class="{ active }" @click="$emit('pick')">
-    <span class="accent" :class="{ on: active }" />
+  <!-- 勾选框的 change 会自己发出 pick。点在框上时这一行不能再发，否则会把勾选翻回去。 -->
+  <div
+    class="node"
+    :class="{ active: active && !checking }"
+    @click="!$event.target.closest('.ant-checkbox-wrapper') && $emit('pick')"
+  >
+    <a-checkbox
+      v-if="checking"
+      class="check"
+      :checked="checked"
+      @change="$emit('pick')"
+    />
+    <span v-else class="accent" :class="{ on: active }" />
     <div class="node-main">
       <div class="node-name" :title="item.remark || item.host">
         {{ item.remark || item.host }}
@@ -22,7 +33,7 @@
       </span>
       <span v-else class="latency-error">{{ t("serverList.pingFailed") }}</span>
     </span>
-    <a-dropdown :trigger="['click']">
+    <a-dropdown v-if="!checking" :trigger="['click']">
       <button type="button" class="more" @click.stop>
         <MoreOutlined />
       </button>
@@ -47,6 +58,8 @@ import { t } from "@/locale";
 defineProps({
   item: { type: Object, required: true },
   active: { type: Boolean, required: true },
+  checking: { type: Boolean, default: false },
+  checked: { type: Boolean, default: false },
 });
 defineEmits(["pick", "menu"]);
 
@@ -77,6 +90,11 @@ const { token } = theme.useToken();
   &.on {
     background: v-bind("token.colorPrimary");
   }
+}
+
+.check {
+  flex-shrink: 0;
+  margin-inline-end: 0;
 }
 
 .node-main {
