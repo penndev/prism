@@ -50,7 +50,7 @@ internal const val PING_MANUAL = "manual"
 data class PrismUiState(
     val settings: AppSettings = AppSettings(),
     val servers: List<ServerItem> = emptyList(),
-    val subscription: Subscription? = null,
+    val subscriptions: List<Subscription> = emptyList(),
     val selectedId: String? = null,
     val running: Boolean = false,
     val vpnBusy: Boolean = false,
@@ -88,7 +88,7 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = PrismUiState(
             settings = settings,
             servers = servers,
-            subscription = prefs.loadSubscription(),
+            subscriptions = prefs.loadSubscriptions(),
             selectedId = prefs.loadSelectedId(),
             rules = rules,
         )
@@ -188,10 +188,13 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
                 if (finished.incrementAndGet() == total) {
                     val latest = _state.value.servers
                     val next = if (sortAfter) {
+                        // 只排这一组，避免一次测速打乱其他订阅的节点顺序。
                         val cmp = latencyComparator()
-                        val manual = latest.filter { it.subscriptionId == null }
-                        val subNodes = latest.filter { it.subscriptionId != null }
-                        if (subscriptionId == null) manual.sortedWith(cmp) + subNodes else manual + subNodes.sortedWith(cmp)
+                        val indexes = latest.indices.filter { latest[it].subscriptionId == subscriptionId }
+                        val sorted = indexes.map { latest[it] }.sortedWith(cmp)
+                        latest.toMutableList().also { list ->
+                            indexes.forEachIndexed { offset, index -> list[index] = sorted[offset] }
+                        }
                     } else {
                         latest
                     }
@@ -238,27 +241,35 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateSubscriptionInfo(type: String, url: String, remark: String) {
-        val current = _state.value.subscription ?: return
-        val next = current.copy(type = type.trim(), url = url.trim(), remark = remark.trim())
-        prefs.saveSubscription(next)
-        _state.update { it.copy(subscription = next, snackbar = str(R.string.subscribe_saved)) }
+    fun updateSubscriptionInfo(id: String, type: String, url: String, remark: String) {
+        val list = _state.value.subscriptions
+        val index = list.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val next = list.toMutableList()
+        next[index] = Subscription(id = id, type = type.trim(), url = url.trim(), remark = remark.trim())
+        prefs.saveSubscriptions(next)
+        _state.update { it.copy(subscriptions = next, snackbar = str(R.string.subscribe_saved)) }
     }
 
-    fun confirmImport(type: String, url: String, remark: String) {
+    fun confirmImport(id: String?, type: String, url: String, remark: String) {
         val preview = _state.value.importPreview
         if (preview.isEmpty()) {
             snack(str(R.string.subscribe_error_no_preview))
             return
         }
         saveSubscriptionNodes(
-            Subscription(type = type.trim(), url = url.trim(), remark = remark.trim()),
+            Subscription(
+                id = id ?: UUID.randomUUID().toString(),
+                type = type.trim(),
+                url = url.trim(),
+                remark = remark.trim(),
+            ),
             preview,
         )
     }
 
-    fun refreshSubscription() {
-        val sub = _state.value.subscription ?: return
+    fun refreshSubscription(id: String) {
+        val sub = _state.value.subscriptions.firstOrNull { it.id == id } ?: return
         val source = sub.url.trim()
         if (source.isEmpty() || _state.value.importing) return
         viewModelScope.launch {
@@ -278,16 +289,16 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteSubscription() {
-        val id = _state.value.subscription?.id ?: return
+    fun deleteSubscription(id: String) {
         val selectedInSub = _state.value.selectedServer?.subscriptionId == id
         val remain = _state.value.servers.filter { it.subscriptionId != id }
-        prefs.clearSubscription()
+        val subs = _state.value.subscriptions.filter { it.id != id }
+        prefs.saveSubscriptions(subs)
         prefs.saveServers(remain)
         _state.update {
             it.copy(
                 servers = remain,
-                subscription = null,
+                subscriptions = subs,
                 importPreview = emptyList(),
                 importSource = null,
             )
@@ -297,18 +308,21 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun saveSubscriptionNodes(subscription: Subscription, preview: List<ServerItem>) {
         val tagged = preview.map { it.copy(subscriptionId = subscription.id) }
-        val manual = _state.value.servers.filter { it.subscriptionId == null }
-        val merged = manual + tagged
+        // 只换掉这条订阅的节点，手动节点和其他订阅留着。
+        val merged = _state.value.servers.filter { it.subscriptionId != subscription.id } + tagged
+        val subs = _state.value.subscriptions.toMutableList()
+        val index = subs.indexOfFirst { it.id == subscription.id }
+        if (index >= 0) subs[index] = subscription else subs += subscription
         val selectedStill = merged.firstOrNull { it.id == _state.value.selectedId }
         val shouldStop = selectedStill == null && _state.value.running
-        prefs.saveSubscription(subscription)
+        prefs.saveSubscriptions(subs)
         prefs.saveServers(merged)
         prefs.saveSelectedId(selectedStill?.id)
         if (shouldStop) stop()
         _state.update {
             it.copy(
                 servers = merged,
-                subscription = subscription,
+                subscriptions = subs,
                 selectedId = selectedStill?.id,
                 importing = false,
                 importPreview = emptyList(),

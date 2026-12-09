@@ -5,7 +5,7 @@ enum AppTab: Hashable {
 }
 
 enum AppRoute: Hashable {
-    case subscribe(edit: Bool)
+    case subscribe(id: String?)
     case serverEdit(id: String?)
     case domainRules
     case ipRules
@@ -25,8 +25,8 @@ struct RootView: View {
                 HomeView(path: $homePath)
                     .navigationDestination(for: AppRoute.self) { route in
                         switch route {
-                        case .subscribe(let edit):
-                            SubscribeView(editing: edit)
+                        case .subscribe(let id):
+                            SubscribeView(subscriptionId: id)
                         case .serverEdit(let id):
                             ServerEditView(server: store.servers.first { $0.id == id })
                         default:

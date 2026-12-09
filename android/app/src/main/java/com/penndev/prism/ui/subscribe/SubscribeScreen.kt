@@ -66,11 +66,12 @@ import com.penndev.prism.ui.components.groupedItemShape
 fun SubscribeScreen(
     state: PrismUiState,
     viewModel: PrismViewModel,
-    editing: Boolean,
+    subscriptionId: String?,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val existing = if (editing) state.subscription else null
+    val editing = subscriptionId != null
+    val existing = subscriptionId?.let { id -> state.subscriptions.firstOrNull { it.id == id } }
     var subscribeType by rememberSaveable { mutableStateOf(existing?.type.orEmpty()) }
     var subscribeUrl by rememberSaveable { mutableStateOf(existing?.url.orEmpty()) }
     var subscribeRemark by rememberSaveable { mutableStateOf(existing?.remark.orEmpty()) }
@@ -237,9 +238,9 @@ fun SubscribeScreen(
                         Button(
                             onClick = {
                                 if (state.importPreview.isNotEmpty()) {
-                                    viewModel.confirmImport(subscribeType, subscribeUrl, subscribeRemark)
-                                } else {
-                                    viewModel.updateSubscriptionInfo(subscribeType, subscribeUrl, subscribeRemark)
+                                    viewModel.confirmImport(subscriptionId, subscribeType, subscribeUrl, subscribeRemark)
+                                } else if (subscriptionId != null) {
+                                    viewModel.updateSubscriptionInfo(subscriptionId, subscribeType, subscribeUrl, subscribeRemark)
                                 }
                                 onBack()
                             },
@@ -329,7 +330,7 @@ fun SubscribeScreen(
             text = { Text(stringResource(R.string.subscribe_delete_content)) },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.deleteSubscription()
+                    subscriptionId?.let { viewModel.deleteSubscription(it) }
                     pendingDelete = false
                     onBack()
                 }) {

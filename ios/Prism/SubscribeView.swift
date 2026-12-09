@@ -5,7 +5,9 @@ import UIKit
 struct SubscribeView: View {
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
-    let editing: Bool
+    let subscriptionId: String?
+
+    private var editing: Bool { subscriptionId != nil }
 
     @State private var subscribeType = ""
     @State private var subscribeUrl = ""
@@ -96,13 +98,17 @@ struct SubscribeView: View {
                 VStack(spacing: 8) {
                     Button {
                         if store.importPreview.isEmpty {
-                            store.updateSubscriptionInfo(
-                                type: subscribeType,
-                                url: subscribeUrl,
-                                remark: subscribeRemark,
-                            )
+                            if let subscriptionId {
+                                store.updateSubscriptionInfo(
+                                    id: subscriptionId,
+                                    type: subscribeType,
+                                    url: subscribeUrl,
+                                    remark: subscribeRemark,
+                                )
+                            }
                         } else {
                             store.confirmImport(
+                                id: subscriptionId,
                                 type: subscribeType,
                                 url: subscribeUrl,
                                 remark: subscribeRemark,
@@ -163,14 +169,15 @@ struct SubscribeView: View {
         .alert(store.t("subscribe_delete_title"), isPresented: $pendingDelete) {
             Button(store.t("server_list_delete_cancel"), role: .cancel) {}
             Button(store.t("server_list_delete_ok"), role: .destructive) {
-                store.deleteSubscription()
+                if let subscriptionId { store.deleteSubscription(subscriptionId) }
                 dismiss()
             }
         } message: {
             Text(store.t("subscribe_delete_content"))
         }
         .onAppear {
-            guard editing, !filled, let sub = store.subscription else { return }
+            guard let subscriptionId, !filled,
+                  let sub = store.subscriptions.first(where: { $0.id == subscriptionId }) else { return }
             filled = true
             subscribeType = sub.type
             subscribeUrl = sub.url

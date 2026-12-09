@@ -104,7 +104,7 @@ struct AreaUi: Identifiable, Hashable {
     var children: [AreaUi] = []
 }
 
-struct Subscription: Codable, Equatable {
+struct Subscription: Codable, Equatable, Identifiable {
     static let defaultId = "default"
 
     var id: String = defaultId

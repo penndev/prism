@@ -18,7 +18,7 @@ final class Store: ObservableObject {
     @Published var vpnBusy = false
     @Published var vpnDesired = false
     @Published var pingingGroup: String?
-    @Published var subscription: Subscription?
+    @Published var subscriptions: [Subscription] = []
     @Published var importing = false
     @Published var importPreview: [ServerItem] = []
     @Published var importSource: String?
@@ -47,7 +47,7 @@ final class Store: ObservableObject {
     init() {
         settings = prefs.loadSettings()
         servers = prefs.loadServers()
-        subscription = prefs.loadSubscription()
+        subscriptions = prefs.loadSubscriptions()
         selectedId = prefs.loadSelectedId()
         rules = prefs.loadRules()
         TunnelController.shared.rules = rules
@@ -149,11 +149,12 @@ final class Store: ObservableObject {
     private func finishPing(sort: Bool, subscriptionId: String?) {
         var next = servers
         if sort {
-            let manual = next.filter { $0.subscriptionId == nil }
-            let subNodes = next.filter { $0.subscriptionId != nil }
-            next = subscriptionId == nil
-                ? manual.sorted(by: latencyLess) + subNodes
-                : manual + subNodes.sorted(by: latencyLess)
+            // 只排这一组，避免一次测速打乱其他订阅的节点顺序。
+            let indexes = next.indices.filter { next[$0].subscriptionId == subscriptionId }
+            let sorted = indexes.map { next[$0] }.sorted(by: latencyLess)
+            for (offset, index) in indexes.enumerated() {
+                next[index] = sorted[offset]
+            }
         }
         prefs.saveServers(next)
         servers = next
@@ -193,26 +194,28 @@ final class Store: ObservableObject {
         }
     }
 
-    func updateSubscriptionInfo(type: String, url: String, remark: String) {
-        guard let current = subscription else { return }
-        let next = Subscription(
-            id: current.id,
+    func updateSubscriptionInfo(id: String, type: String, url: String, remark: String) {
+        guard let index = subscriptions.firstIndex(where: { $0.id == id }) else { return }
+        var next = subscriptions
+        next[index] = Subscription(
+            id: id,
             type: type.trimmingCharacters(in: .whitespacesAndNewlines),
             url: url.trimmingCharacters(in: .whitespacesAndNewlines),
             remark: remark.trimmingCharacters(in: .whitespacesAndNewlines),
         )
-        prefs.saveSubscription(next)
-        subscription = next
+        prefs.saveSubscriptions(next)
+        subscriptions = next
         snack("subscribe_saved")
     }
 
-    func confirmImport(type: String, url: String, remark: String) {
+    func confirmImport(id: String?, type: String, url: String, remark: String) {
         if importPreview.isEmpty {
             snack("subscribe_error_no_preview")
             return
         }
         saveSubscriptionNodes(
             Subscription(
+                id: id ?? UUID().uuidString,
                 type: type.trimmingCharacters(in: .whitespacesAndNewlines),
                 url: url.trimmingCharacters(in: .whitespacesAndNewlines),
                 remark: remark.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -221,8 +224,8 @@ final class Store: ObservableObject {
         )
     }
 
-    func refreshSubscription() {
-        guard let sub = subscription else { return }
+    func refreshSubscription(id: String) {
+        guard let sub = subscriptions.first(where: { $0.id == id }) else { return }
         let source = sub.url.trimmingCharacters(in: .whitespacesAndNewlines)
         if source.isEmpty || importing { return }
         importing = true
@@ -245,14 +248,14 @@ final class Store: ObservableObject {
         }
     }
 
-    func deleteSubscription() {
-        guard let id = subscription?.id else { return }
+    func deleteSubscription(id: String) {
         let selectedInSub = selectedServer?.subscriptionId == id
         let remain = servers.filter { $0.subscriptionId != id }
-        prefs.clearSubscription()
+        let subs = subscriptions.filter { $0.id != id }
+        prefs.saveSubscriptions(subs)
         prefs.saveServers(remain)
         servers = remain
-        subscription = nil
+        subscriptions = subs
         importPreview = []
         importSource = nil
         if selectedInSub { selectServer(nil) }
@@ -264,16 +267,22 @@ final class Store: ObservableObject {
             next.subscriptionId = subscription.id
             return next
         }
-        let manual = servers.filter { $0.subscriptionId == nil }
-        let merged = manual + tagged
+        // 只换掉这条订阅的节点，手动节点和其他订阅留着。
+        let merged = servers.filter { $0.subscriptionId != subscription.id } + tagged
+        var subs = subscriptions
+        if let index = subs.firstIndex(where: { $0.id == subscription.id }) {
+            subs[index] = subscription
+        } else {
+            subs.append(subscription)
+        }
         let selectedStill = merged.first { $0.id == selectedId }
         let shouldStop = selectedStill == nil && running
-        prefs.saveSubscription(subscription)
+        prefs.saveSubscriptions(subs)
         prefs.saveServers(merged)
         prefs.saveSelectedId(selectedStill?.id)
         if shouldStop { stop() }
         servers = merged
-        self.subscription = subscription
+        subscriptions = subs
         selectedId = selectedStill?.id
         importing = false
         importPreview = []

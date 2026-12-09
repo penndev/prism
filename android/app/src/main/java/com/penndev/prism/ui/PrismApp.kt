@@ -140,8 +140,12 @@ fun PrismApp(viewModel: PrismViewModel) {
                     HomeScreen(
                         state = state,
                         viewModel = viewModel,
-                        onOpenSubscribe = { edit ->
-                            val route = if (edit) "${Routes.Subscribe}?edit=true" else Routes.Subscribe
+                        onOpenSubscribe = { id ->
+                            val route = if (id == null) {
+                                Routes.Subscribe
+                            } else {
+                                "${Routes.Subscribe}?id=${Uri.encode(id)}"
+                            }
                             navController.navigate(route)
                         },
                         onAddServer = { navController.navigate(Routes.ServerEdit) },
@@ -194,18 +198,19 @@ fun PrismApp(viewModel: PrismViewModel) {
                     )
                 }
                 composable(
-                    route = "${Routes.Subscribe}?edit={edit}",
+                    route = "${Routes.Subscribe}?id={id}",
                     arguments = listOf(
-                        navArgument("edit") {
-                            type = NavType.BoolType
-                            defaultValue = false
+                        navArgument("id") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
                         },
                     ),
                 ) { entry ->
                     SubscribeScreen(
                         state = state,
                         viewModel = viewModel,
-                        editing = entry.arguments?.getBoolean("edit") == true,
+                        subscriptionId = entry.arguments?.getString("id"),
                         onBack = { navController.popBackStack() },
                     )
                 }

@@ -85,7 +85,7 @@ import com.penndev.prism.ui.theme.PrismBlue
 fun HomeScreen(
     state: PrismUiState,
     viewModel: PrismViewModel,
-    onOpenSubscribe: (edit: Boolean) -> Unit,
+    onOpenSubscribe: (id: String?) -> Unit,
     onAddServer: () -> Unit,
     onEditServer: (ServerItem) -> Unit,
 ) {
@@ -102,7 +102,12 @@ fun HomeScreen(
     var waitingPermission by rememberSaveable { mutableStateOf(false) }
     // ServerItem 不可序列化，重建后弹窗消失即可，不影响数据
     var pendingDelete by remember { mutableStateOf<ServerItem?>(null) }
-    var subExpanded by rememberSaveable { mutableStateOf(true) }
+    var collapsedSubs by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(setOf()) }
     val selected = state.selectedServer
     val context = LocalContext.current
     val vpnPermission = rememberLauncherForActivityResult(
@@ -173,7 +178,7 @@ fun HomeScreen(
                             contentDescription = stringResource(R.string.server_list_add),
                         )
                     }
-                    IconButton(onClick = { onOpenSubscribe(false) }) {
+                    IconButton(onClick = { onOpenSubscribe(null) }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_rss),
                             contentDescription = stringResource(R.string.server_list_import),
@@ -283,13 +288,7 @@ fun HomeScreen(
                 }
             }
             val manual = state.servers.filter { it.subscriptionId == null }
-            val sub = state.subscription
-            val subNodes = if (sub == null) {
-                emptyList()
-            } else {
-                state.servers.filter { it.subscriptionId == sub.id }
-            }
-            if (manual.isNotEmpty() || sub == null) {
+            if (manual.isNotEmpty() || state.subscriptions.isEmpty()) {
                 item {
                     Row(
                         modifier = Modifier
@@ -313,7 +312,7 @@ fun HomeScreen(
                     }
                 }
             }
-            if (manual.isEmpty() && sub == null) {
+            if (manual.isEmpty() && state.subscriptions.isEmpty()) {
                 item {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
                         Text(
@@ -362,9 +361,11 @@ fun HomeScreen(
                     )
                 }
             }
-            if (sub != null) {
-                val joined = subExpanded && subNodes.isNotEmpty()
-                item {
+            for (sub in state.subscriptions) {
+                val subNodes = state.servers.filter { it.subscriptionId == sub.id }
+                val expanded = sub.id !in collapsedSubs
+                val joined = expanded && subNodes.isNotEmpty()
+                item(key = "head-${sub.id}") {
                     Row(
                         modifier = Modifier
                             .padding(start = 16.dp, end = 16.dp, top = 12.dp)
@@ -377,7 +378,9 @@ fun HomeScreen(
                                 },
                             )
                             .background(MaterialTheme.colorScheme.surface)
-                            .clickable { subExpanded = !subExpanded }
+                            .clickable {
+                                collapsedSubs = if (expanded) collapsedSubs + sub.id else collapsedSubs - sub.id
+                            }
                             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -387,12 +390,12 @@ fun HomeScreen(
                         ) {
                             Icon(
                                 painter = painterResource(
-                                    if (subExpanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right,
+                                    if (expanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right,
                                 ),
                                 contentDescription = stringResource(R.string.subscribe_title),
                                 modifier = Modifier
-                                    .width(if (subExpanded) 12.dp else 8.dp)
-                                    .height(if (subExpanded) 8.dp else 12.dp),
+                                    .width(if (expanded) 12.dp else 8.dp)
+                                    .height(if (expanded) 8.dp else 12.dp),
                             )
                         }
                         Column(Modifier.padding(start = 8.dp).weight(1f)) {
@@ -427,12 +430,12 @@ fun HomeScreen(
                                     painter = painterResource(R.drawable.ic_refresh),
                                     contentDescription = stringResource(R.string.subscribe_refresh),
                                     enabled = !state.importing,
-                                    onClick = { viewModel.refreshSubscription() },
+                                    onClick = { viewModel.refreshSubscription(sub.id) },
                                 )
                                 HeaderIcon(
                                     painter = painterResource(R.drawable.ic_info),
                                     contentDescription = stringResource(R.string.subscribe_edit),
-                                    onClick = { onOpenSubscribe(true) },
+                                    onClick = { onOpenSubscribe(sub.id) },
                                 )
                                 if (subNodes.isNotEmpty()) {
                                     PingButton(
@@ -447,7 +450,7 @@ fun HomeScreen(
                     }
                 }
                 if (joined) {
-                    itemsIndexed(subNodes, key = { _, server -> "sub-${server.id}" }) { index, server ->
+                    itemsIndexed(subNodes, key = { _, server -> "${sub.id}-${server.id}" }) { index, server ->
                         ServerRow(
                             server = server,
                             current = server.id == state.selectedId,

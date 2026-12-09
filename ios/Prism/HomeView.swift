@@ -8,7 +8,7 @@ struct HomeView: View {
     @State private var pendingBatchDelete = false
     @State private var pendingDelete: ServerItem?
     @State private var pulse = false
-    @State private var subExpanded = true
+    @State private var collapsedSubs: Set<String> = []
 
     var body: some View {
         ScrollView {
@@ -62,7 +62,7 @@ struct HomeView: View {
                         }
                         .accessibilityLabel(store.t("server_list_add"))
                         Button {
-                            path.append(.subscribe(edit: false))
+                            path.append(.subscribe(id: nil))
                         } label: {
                             Image(systemName: "dot.radiowaves.up.forward")
                                 .frame(width: 24, height: 24)
@@ -107,9 +107,7 @@ struct HomeView: View {
     @ViewBuilder
     private var serverSections: some View {
         let manual = store.servers.filter { $0.subscriptionId == nil }
-        let sub = store.subscription
-        let subNodes: [ServerItem] = sub == nil ? [] : store.servers.filter { $0.subscriptionId == sub?.id }
-        if !manual.isEmpty || sub == nil {
+        if !manual.isEmpty || store.subscriptions.isEmpty {
             HStack {
                 Text(store.t("server_list_title"))
                     .font(.subheadline.weight(.medium))
@@ -126,7 +124,7 @@ struct HomeView: View {
             .padding(.top, 8)
             .padding(.bottom, 6)
         }
-        if manual.isEmpty && sub == nil {
+        if manual.isEmpty && store.subscriptions.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(store.t("server_list_empty"))
                     .font(.body.weight(.medium))
@@ -144,14 +142,26 @@ struct HomeView: View {
             }
             .padding(.horizontal, 16)
         }
-        if let sub {
-            let joined = subExpanded && !subNodes.isEmpty
+        ForEach(store.subscriptions) { sub in
+            subscriptionSection(sub)
+        }
+    }
+
+    private func subscriptionSection(_ sub: Subscription) -> some View {
+        let nodes = store.servers.filter { $0.subscriptionId == sub.id }
+        let expanded = !collapsedSubs.contains(sub.id)
+        let joined = expanded && !nodes.isEmpty
+        return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Button {
-                    subExpanded.toggle()
+                    if expanded {
+                        collapsedSubs.insert(sub.id)
+                    } else {
+                        collapsedSubs.remove(sub.id)
+                    }
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: subExpanded ? "chevron.down" : "chevron.right")
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
                             .font(.system(size: 11, weight: .semibold))
                             .frame(width: 12, height: 12)
                         VStack(alignment: .leading, spacing: 2) {
@@ -167,7 +177,7 @@ struct HomeView: View {
                             }
                         }
                         Spacer(minLength: 8)
-                        Text("\(subNodes.count)")
+                        Text("\(nodes.count)")
                             .foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
@@ -175,12 +185,12 @@ struct HomeView: View {
                 .buttonStyle(.plain)
                 if !selecting {
                     headerIcon("arrow.clockwise", label: store.t("subscribe_refresh"), enabled: !store.importing) {
-                        store.refreshSubscription()
+                        store.refreshSubscription(sub.id)
                     }
                     headerIcon("info.circle", label: store.t("subscribe_edit")) {
-                        path.append(.subscribe(edit: true))
+                        path.append(.subscribe(id: sub.id))
                     }
-                    if !subNodes.isEmpty {
+                    if !nodes.isEmpty {
                         pingButton(running: store.pingingGroup == sub.id, compact: true) {
                             store.pingGroup(sub.id)
                         }
@@ -201,8 +211,8 @@ struct HomeView: View {
             .padding(.top, 12)
             if joined {
                 VStack(spacing: 0) {
-                    ForEach(Array(subNodes.enumerated()), id: \.element.id) { index, server in
-                        nodeRow(server, index: index, count: subNodes.count, groupedTop: false)
+                    ForEach(Array(nodes.enumerated()), id: \.element.id) { index, server in
+                        nodeRow(server, index: index, count: nodes.count, groupedTop: false)
                     }
                 }
                 .padding(.horizontal, 16)

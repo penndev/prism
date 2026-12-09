@@ -18,7 +18,7 @@ enum AppGroup {
     static func migrateIfNeeded() {
         let suite = defaults
         let standard = UserDefaults.standard
-        let keys = ["servers", "subscription", "selected_id", "settings", "rules"]
+        let keys = ["servers", "subscription", "subscriptions", "selected_id", "settings", "rules"]
         if suite.object(forKey: "servers") == nil, standard.object(forKey: "servers") != nil {
             for key in keys {
                 if suite.object(forKey: key) == nil, let value = standard.object(forKey: key) {
@@ -88,26 +88,34 @@ final class Prefs {
         }
     }
 
-    func loadSubscription() -> Subscription? {
+    func loadSubscriptions() -> [Subscription] {
+        func usable(_ sub: Subscription) -> Subscription? {
+            if sub.type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && sub.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return nil
+            }
+            var next = sub
+            if next.id.isEmpty { next.id = Subscription.defaultId }
+            return next
+        }
+        if let data = defaults.data(forKey: Key.subscriptions) {
+            let list = (try? JSONDecoder().decode([Subscription].self, from: data)) ?? []
+            return list.compactMap(usable)
+        }
+        // 旧版只在 subscription 里存一条。收进列表后删掉旧键，避免下次启动又当成唯一订阅导回来。
         guard let data = defaults.data(forKey: Key.subscription),
-              var sub = try? JSONDecoder().decode(Subscription.self, from: data)
-        else { return nil }
-        if sub.type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && sub.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return nil
-        }
-        if sub.id.isEmpty { sub.id = Subscription.defaultId }
-        return sub
+              let one = try? JSONDecoder().decode(Subscription.self, from: data),
+              let sub = usable(one) else { return [] }
+        let list = [sub]
+        saveSubscriptions(list)
+        return list
     }
 
-    func saveSubscription(_ subscription: Subscription) {
-        if let data = try? JSONEncoder().encode(subscription) {
-            defaults.set(data, forKey: Key.subscription)
+    func saveSubscriptions(_ list: [Subscription]) {
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: Key.subscriptions)
+            defaults.removeObject(forKey: Key.subscription)
         }
-    }
-
-    func clearSubscription() {
-        defaults.removeObject(forKey: Key.subscription)
     }
 
     func loadRules() -> RuleDraft {
@@ -173,6 +181,7 @@ final class Prefs {
     private enum Key {
         static let servers = "servers"
         static let subscription = "subscription"
+        static let subscriptions = "subscriptions"
         static let selected = "selected_id"
         static let settings = "settings"
         static let rules = "rules"

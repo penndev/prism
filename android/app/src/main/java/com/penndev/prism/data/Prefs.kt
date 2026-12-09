@@ -105,37 +105,51 @@ class Prefs(context: Context) {
         prefs.edit().putString(KEY_SERVERS, arr.toString()).apply()
     }
 
-    fun loadSubscription(): Subscription? {
-        val raw = prefs.getString(KEY_SUBSCRIPTION, null) ?: return null
-        return runCatching {
-            val obj = JSONObject(raw)
+    fun loadSubscriptions(): List<Subscription> {
+        fun usable(obj: JSONObject?): Subscription? {
+            if (obj == null) return null
             val type = obj.optString("type")
             val url = obj.optString("url")
             if (type.isBlank() && url.isBlank()) return null
-            Subscription(
+            return Subscription(
                 id = obj.optString("id").ifBlank { Subscription.ID },
                 type = type,
                 url = url,
                 remark = obj.optString("remark"),
             )
-        }.getOrNull()
+        }
+        prefs.getString(KEY_SUBSCRIPTIONS, null)?.let { raw ->
+            return runCatching {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        usable(arr.optJSONObject(i))?.let { add(it) }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        // 旧版只在 subscription 里存一条。收进列表后删掉旧键，避免下次启动又当成唯一订阅导回来。
+        val old = prefs.getString(KEY_SUBSCRIPTION, null) ?: return emptyList()
+        val one = runCatching { usable(JSONObject(old)) }.getOrNull() ?: return emptyList()
+        val list = listOf(one)
+        saveSubscriptions(list)
+        return list
     }
 
-    fun clearSubscription() {
-        prefs.edit().remove(KEY_SUBSCRIPTION).apply()
-    }
-
-    fun saveSubscription(subscription: Subscription) {
-        prefs.edit()
-            .putString(
-                KEY_SUBSCRIPTION,
+    fun saveSubscriptions(list: List<Subscription>) {
+        val arr = JSONArray()
+        list.forEach { sub ->
+            arr.put(
                 JSONObject()
-                    .put("id", subscription.id)
-                    .put("type", subscription.type)
-                    .put("url", subscription.url)
-                    .put("remark", subscription.remark)
-                    .toString(),
+                    .put("id", sub.id)
+                    .put("type", sub.type)
+                    .put("url", sub.url)
+                    .put("remark", sub.remark),
             )
+        }
+        prefs.edit()
+            .putString(KEY_SUBSCRIPTIONS, arr.toString())
+            .remove(KEY_SUBSCRIPTION)
             .apply()
     }
 
@@ -203,6 +217,7 @@ class Prefs(context: Context) {
     private companion object {
         const val KEY_SERVERS = "servers"
         const val KEY_SUBSCRIPTION = "subscription"
+        const val KEY_SUBSCRIPTIONS = "subscriptions"
         const val KEY_SELECTED = "selected_id"
         const val KEY_SETTINGS = "settings"
         const val KEY_RULES = "rules"
