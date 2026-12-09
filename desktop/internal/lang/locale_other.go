@@ -5,13 +5,28 @@ package lang
 import (
 	"os"
 	"os/exec"
+	"os/user"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
 
 func osLanguageTag() string {
 	if runtime.GOOS == "darwin" {
-		out, err := exec.Command("defaults", "read", "-g", "AppleLanguages").Output()
+		// tun 用 sudo 拉起后进程是 root。defaults -g 读的是 root 的偏好，
+		// 登录用户是中文时这里会空，最后掉成英文。改读控制台用户的 plist。
+		cmd := exec.Command("defaults", "read", "-g", "AppleLanguages")
+		if os.Geteuid() == 0 {
+			out, err := exec.Command("stat", "-f", "%Su", "/dev/console").Output()
+			name := strings.TrimSpace(string(out))
+			if err == nil && name != "" && name != "root" {
+				if u, err := user.Lookup(name); err == nil {
+					plist := filepath.Join(u.HomeDir, "Library/Preferences/.GlobalPreferences.plist")
+					cmd = exec.Command("defaults", "read", plist, "AppleLanguages")
+				}
+			}
+		}
+		out, err := cmd.Output()
 		if err == nil {
 			s := string(out)
 			if i := strings.Index(s, `"`); i >= 0 {
