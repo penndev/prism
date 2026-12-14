@@ -7,9 +7,9 @@ import (
 )
 
 func TestDedupeDomainText(t *testing.T) {
-	in := "Example.com,PROXY\r\nexample.com,direct\n! keep\nbad domain\ngithub.com\n.example.com,REJECT\n"
-	got := dedupeLines(in, domainKey)
-	want := "! keep\nbad domain\ngithub.com\n.example.com,REJECT\n"
+	in := "Example.com,PROXY\r\nexample.com,direct\n# keep\nbad domain\ngithub.com\n.example.com,REJECT\n"
+	got := cleanRuleText(in)
+	want := "# keep\nbad domain\ngithub.com\n.example.com,REJECT\n"
 	if got != want {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}

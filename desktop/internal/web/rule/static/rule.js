@@ -34,128 +34,43 @@ function enqueue(task) {
   return run;
 }
 
-// 服务端会去掉重复规则。只在文本还是发出去的那一版时写回，避免覆盖保存期间的新输入。
-function replaceIfUnedited(el, sent, cleaned, render) {
-  if (typeof cleaned !== "string" || el.value !== sent || el.value === cleaned) return;
-  const start = el.selectionStart;
-  const end = el.selectionEnd;
-  el.value = cleaned;
-  if (document.activeElement === el) {
-    el.setSelectionRange(Math.min(start, cleaned.length), Math.min(end, cleaned.length));
-  }
-  render();
+const ruleText = $("ruleText");
+
+// clean 为 true 时服务端会整理规则：去重，去掉被上级域名或更大网段以同样动作覆盖的行。
+// 打字时不整理，见 Go 侧 PutConfig。整理结果只在文本还是发出去的那一版时写回，避免覆盖保存期间的新输入。
+let saveTimer;
+function save(clean) {
+  clearTimeout(saveTimer);
+  $("saveStatus").textContent = t("status.saving");
+  enqueue(async () => {
+    const sent = ruleText.value;
+    const saved = await api("/rule/api/config" + (clean ? "?clean" : ""), {
+      method: "PUT",
+      json: { areaIds: state.db ? [...state.areaIds] : [], rules: sent },
+    });
+    if (ruleText.value !== sent || saved.rules === sent) return;
+    const start = ruleText.selectionStart;
+    const end = ruleText.selectionEnd;
+    ruleText.value = saved.rules;
+    if (document.activeElement === ruleText) {
+      ruleText.setSelectionRange(Math.min(start, saved.rules.length), Math.min(end, saved.rules.length));
+    }
+    renderRuleStats();
+  }).then(
+    () => ($("saveStatus").textContent = t("status.saved")),
+    (e) => ($("saveStatus").textContent = e.message),
+  );
 }
 
-let saveTimer;
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    $("saveStatus").textContent = t("status.saving");
-    enqueue(() => {
-      const domains = $("domainText").value;
-      const ipRules = $("ipText").value;
-      return api("/rule/api/config", {
-        method: "PUT",
-        json: {
-          areaIds: state.db ? [...state.areaIds] : [],
-          domains,
-          ipRules,
-        },
-      }).then((saved) => {
-        replaceIfUnedited($("domainText"), domains, saved.domains, renderDomainStats);
-        replaceIfUnedited($("ipText"), ipRules, saved.ipRules, renderIpStats);
-      });
-    }).then(
-      () => ($("saveStatus").textContent = t("status.saved")),
-      (e) => ($("saveStatus").textContent = e.message),
-    );
-  }, 300);
+  saveTimer = setTimeout(() => save(false), 300);
 }
 
-// ---- 域名规则 / IP 段规则 ----
+// ---- 域名和 IP，同一个输入框 ----
 
-// 两块编辑区共用：链接或文件追加、统计、自动保存。返回刷新统计的函数。
-// isValid 校验逗号前的部分，要和 Go 侧解析一致；动作写错时 Go 按代理处理，这里算作格式有误提醒用户。
-function setupEditor(name, isValid) {
-  const text = $(name + "Text");
-  const msg = $(name + "Msg");
-
-  const renderStats = () => {
-    const n = { proxy: 0, direct: 0, reject: 0, invalid: 0 };
-    for (const line of text.value.split("\n")) {
-      const i = line.indexOf(",");
-      const key = (i < 0 ? line : line.slice(0, i)).trim();
-      if (!key || key.startsWith("!")) continue;
-      if (!isValid(key)) {
-        n.invalid++;
-        continue;
-      }
-      switch (i < 0 ? "" : line.slice(i + 1).trim().toUpperCase()) {
-        case "":
-        case "PROXY":
-          n.proxy++;
-          break;
-        case "DIRECT":
-          n.direct++;
-          break;
-        case "REJECT":
-          n.reject++;
-          break;
-        default:
-          n.invalid++;
-      }
-    }
-    $(name + "Stats").textContent = t("stats", n) + (n.invalid ? t("stats.invalid", n) : "");
-  };
-
-  const append = (s) => {
-    const cur = text.value.trim();
-    text.value = cur ? cur + "\n" + s : s;
-    msg.textContent = "";
-    renderStats();
-    scheduleSave();
-  };
-
-  text.addEventListener("input", () => {
-    renderStats();
-    scheduleSave();
-  });
-
-  $(name + "Fetch").addEventListener("click", async (ev) => {
-    const url = $(name + "Url").value.trim();
-    if (!url) {
-      msg.textContent = t("error.noUrl");
-      return;
-    }
-    ev.target.disabled = true;
-    try {
-      const res = await api("/rule/api/fetch", { method: "POST", json: { url } });
-      append(res.text);
-    } catch {
-      msg.textContent = t("error.fetch");
-    } finally {
-      ev.target.disabled = false;
-    }
-  });
-
-  $(name + "File").addEventListener("change", async (ev) => {
-    const file = ev.target.files[0];
-    ev.target.value = "";
-    const s = file ? (await file.text()).trim() : "";
-    if (s) append(s);
-    else msg.textContent = t("error.emptyFile");
-  });
-
-  return renderStats;
-}
-
-const renderDomainStats = setupEditor("domain", (s) => {
-  const d = s.toLowerCase().replace(/^\./, "");
-  return d.length <= 253 && /^([a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/.test(d);
-});
-
-// 和 Go 侧 setIPRules 一致：IPv4/IPv6 网段，或不带掩码的单个 IP。
-const renderIpStats = setupEditor("ip", (s) => {
+// 和 Go 侧 parseIPLine 一致：IPv4/IPv6 网段，或不带掩码的单个 IP。
+function isIP(s) {
   const [addr, bits, extra] = s.split("/");
   if (extra !== undefined) return false;
   let max = 32;
@@ -169,6 +84,69 @@ const renderIpStats = setupEditor("ip", (s) => {
     max = 128;
   }
   return bits === undefined || (/^(0|[1-9]\d{0,2})$/.test(bits) && Number(bits) <= max);
+}
+
+// 逗号前的部分要和 Go 侧解析一致。动作写错时 Go 按代理处理，这里算作格式有误提醒用户。
+function renderRuleStats() {
+  const n = { domain: 0, ip: 0, proxy: 0, direct: 0, reject: 0, invalid: 0 };
+  const actions = { "": "proxy", PROXY: "proxy", DIRECT: "direct", REJECT: "reject" };
+  for (const line of ruleText.value.split("\n")) {
+    const i = line.indexOf(",");
+    const key = (i < 0 ? line : line.slice(0, i)).trim();
+    if (!key || key.startsWith("#")) continue;
+    const action = actions[i < 0 ? "" : line.slice(i + 1).trim().toUpperCase()];
+    const d = key.toLowerCase().replace(/^\./, "");
+    const isDomain = d.length <= 253 && /^([a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/.test(d);
+    // IP 优先：1.1.1.1 也符合域名格式，但要按网段计。
+    const kind = isIP(key) ? "ip" : isDomain ? "domain" : "";
+    if (!kind || !action) {
+      n.invalid++;
+      continue;
+    }
+    n[kind]++;
+    n[action]++;
+  }
+  $("ruleStats").textContent = t("stats", n) + (n.invalid ? t("stats.invalid", n) : "");
+}
+
+function appendRules(s) {
+  const cur = ruleText.value.trim();
+  ruleText.value = cur ? cur + "\n" + s : s;
+  $("ruleMsg").textContent = "";
+  renderRuleStats();
+  save(true);
+}
+
+ruleText.addEventListener("input", () => {
+  renderRuleStats();
+  scheduleSave();
+});
+
+ruleText.addEventListener("blur", () => save(true));
+
+$("ruleFetch").addEventListener("click", async (ev) => {
+  const url = $("ruleUrl").value.trim();
+  if (!url) {
+    $("ruleMsg").textContent = t("error.noUrl");
+    return;
+  }
+  ev.target.disabled = true;
+  try {
+    const res = await api("/rule/api/fetch", { method: "POST", json: { url } });
+    appendRules(res.text);
+  } catch {
+    $("ruleMsg").textContent = t("error.fetch");
+  } finally {
+    ev.target.disabled = false;
+  }
+});
+
+$("ruleFile").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  const s = file ? (await file.text()).trim() : "";
+  if (s) appendRules(s);
+  else $("ruleMsg").textContent = t("error.emptyFile");
 });
 
 // ---- 地域规则 ----
@@ -382,8 +360,7 @@ $("btnInvert").addEventListener("click", () => {
     const [db, cfg] = await Promise.all([api("/rule/api/db"), api("/rule/api/config")]);
     state.db = db;
     state.areaIds = new Set(cfg.areaIds || []);
-    $("domainText").value = cfg.domains || "";
-    $("ipText").value = cfg.ipRules || "";
+    ruleText.value = cfg.rules;
     await loadAreas();
     // 默认展开已勾选地区的祖先，打开页面就能看到勾了什么
     for (const id of state.areaIds) {
@@ -392,7 +369,6 @@ $("btnInvert").addEventListener("click", () => {
   } catch (e) {
     $("dbMsg").textContent = e.message;
   }
-  renderDomainStats();
-  renderIpStats();
+  renderRuleStats();
   render();
 })();

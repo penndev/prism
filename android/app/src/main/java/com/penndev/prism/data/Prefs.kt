@@ -164,8 +164,6 @@ class Prefs(context: Context) {
         return runCatching {
             val obj = JSONObject(raw)
             val areas = obj.optJSONArray("selectedAreaIds")
-            val domainsArr = obj.optJSONArray("domains")
-            val ipArr = obj.optJSONArray("ipRules")
             RuleDraft(
                 selectedAreaIds = buildSet {
                     if (areas != null) {
@@ -176,21 +174,11 @@ class Prefs(context: Context) {
                     }
                 },
                 dbUrl = obj.optString("dbUrl"),
-                domains = buildList {
-                    if (domainsArr != null) {
-                        for (i in 0 until domainsArr.length()) {
-                            val d = domainsArr.optString(i).trim().trim('.').lowercase()
-                            if (d.isNotEmpty()) add(d)
-                        }
-                    }
-                },
-                ipRules = buildList {
-                    if (ipArr != null) {
-                        for (i in 0 until ipArr.length()) {
-                            val line = ipArr.optString(i).trim()
-                            if (line.isNotEmpty()) add(line)
-                        }
-                    }
+                lines = if (obj.has("lines")) {
+                    jsonStrings(obj.optJSONArray("lines"))
+                } else {
+                    // 旧数据分成域名和 IP 两段。
+                    jsonStrings(obj.optJSONArray("domains")) + jsonStrings(obj.optJSONArray("ipRules"))
                 },
             )
         }.getOrDefault(RuleDraft())
@@ -199,19 +187,26 @@ class Prefs(context: Context) {
     fun saveRules(draft: RuleDraft) {
         val areas = JSONArray()
         draft.selectedAreaIds.forEach { areas.put(it) }
-        val domains = JSONArray()
-        draft.domains.forEach { domains.put(it) }
         prefs.edit()
             .putString(
                 KEY_RULES,
                 JSONObject()
                     .put("selectedAreaIds", areas)
                     .put("dbUrl", draft.dbUrl)
-                    .put("domains", domains)
-                    .put("ipRules", JSONArray(draft.ipRules))
+                    .put("lines", JSONArray(draft.lines))
                     .toString(),
             )
             .apply()
+    }
+
+    private fun jsonStrings(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val line = arr.optString(i).trim()
+                if (line.isNotEmpty()) add(line)
+            }
+        }
     }
 
     private companion object {

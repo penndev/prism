@@ -19,43 +19,23 @@
     </header>
 
     <main class="grid">
-      <div class="column">
-        <section class="panel">
-          <h2 data-i18n="domain.title"></h2>
-          <p class="desc" data-i18n="domain.desc"></p>
-          <div class="row">
-            <input id="domainUrl" type="url" spellcheck="false" data-i18n-placeholder="url.placeholder">
-            <button id="domainFetch" class="primary" type="button" data-i18n="button.fetch"></button>
-            <label class="button">
-              <span data-i18n="button.upload"></span>
-              <input id="domainFile" class="file-input" type="file" accept=".txt,.list,text/plain">
-            </label>
-          </div>
-          <textarea id="domainText" spellcheck="false" data-i18n-placeholder="domain.placeholder"></textarea>
-          <div class="foot">
-            <span id="domainStats" class="muted"></span>
-            <span id="domainMsg" class="muted"></span>
-          </div>
-        </section>
-
-        <section class="panel">
-          <h2 data-i18n="ip.title"></h2>
-          <p class="desc" data-i18n="ip.desc"></p>
-          <div class="row">
-            <input id="ipUrl" type="url" spellcheck="false" data-i18n-placeholder="url.placeholder">
-            <button id="ipFetch" class="primary" type="button" data-i18n="button.fetch"></button>
-            <label class="button">
-              <span data-i18n="button.upload"></span>
-              <input id="ipFile" class="file-input" type="file" accept=".txt,.list,text/plain">
-            </label>
-          </div>
-          <textarea id="ipText" spellcheck="false" data-i18n-placeholder="ip.placeholder"></textarea>
-          <div class="foot">
-            <span id="ipStats" class="muted"></span>
-            <span id="ipMsg" class="muted"></span>
-          </div>
-        </section>
-      </div>
+      <section class="panel">
+        <h2 data-i18n="rule.title"></h2>
+        <p class="desc" data-i18n="rule.desc"></p>
+        <div class="row">
+          <input id="ruleUrl" type="url" spellcheck="false" data-i18n-placeholder="url.placeholder">
+          <button id="ruleFetch" class="primary" type="button" data-i18n="button.fetch"></button>
+          <label class="button">
+            <span data-i18n="button.upload"></span>
+            <input id="ruleFile" class="file-input" type="file" accept=".txt,.list,text/plain">
+          </label>
+        </div>
+        <textarea id="ruleText" spellcheck="false" data-i18n-placeholder="rule.placeholder"></textarea>
+        <div class="foot">
+          <span id="ruleStats" class="muted"></span>
+          <span id="ruleMsg" class="muted"></span>
+        </div>
+      </section>
 
       <section class="panel">
         <h2 data-i18n="geo.title"></h2>

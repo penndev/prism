@@ -7,8 +7,7 @@ enum AppTab: Hashable {
 enum AppRoute: Hashable {
     case subscribe(id: String?)
     case serverEdit(id: String?)
-    case domainRules
-    case ipRules
+    case ruleList
     case geoRules
 }
 
@@ -41,20 +40,7 @@ struct RootView: View {
                 RulesView(path: $rulesPath)
                     .navigationDestination(for: AppRoute.self) { route in
                         switch route {
-                        case .domainRules:
-                            RuleTextView(
-                                titleKey: "rules_domain_title",
-                                hintKey: "rules_domain_hint",
-                                placeholderKey: "rules_domain_placeholder",
-                                field: \.domains,
-                            )
-                        case .ipRules:
-                            RuleTextView(
-                                titleKey: "rules_ip_title",
-                                hintKey: "rules_ip_hint",
-                                placeholderKey: "rules_ip_placeholder",
-                                field: \.ipRules,
-                            )
+                        case .ruleList: RuleTextView()
                         case .geoRules: GeoRulesView()
                         default: EmptyView()
                         }

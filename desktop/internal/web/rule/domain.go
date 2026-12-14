@@ -18,12 +18,15 @@ import (
 // domainRoutes 是域名到 engine.RouteXxx 的映射，整张表替换，不原地改。
 var domainRoutes atomic.Pointer[map[string]int]
 
-// domainKey 返回这一行的域名，规则表和保存时的去重用同一个键。
-// 空行、注释、非法域名返回空字符串。大小写和前导点不算不同域名。
+// domainKey 返回这一行的域名，规则表和整理规则时用同一个键。
+// 空行、注释、IP、非法域名返回空字符串。大小写和前导点不算不同域名。
 func domainKey(line string) string {
+	if _, _, ok := parseIPLine(line); ok {
+		return ""
+	}
 	d, _, _ := strings.Cut(strings.TrimSpace(line), ",")
 	d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), ".")
-	if d == "" || strings.HasPrefix(d, "!") {
+	if d == "" || strings.HasPrefix(d, "#") {
 		return ""
 	}
 	if _, ok := dns.IsDomainName(d); !ok {
@@ -93,8 +96,9 @@ func LoadRules() {
 	if err != nil || cfg == nil {
 		return
 	}
-	setDomainMap(cfg.Domains)
-	setIPRules(cfg.IPRules)
+	text := ruleText(cfg)
+	setDomainMap(text)
+	setIPRules(text)
 }
 
 // FetchText 替规则页拉远程域名列表，浏览器直接跨域拉不到。

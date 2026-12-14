@@ -143,33 +143,29 @@ final class Prefs {
             else { continue }
             if id > 0 { areaIds.insert(id) }
         }
-        let domainsSrc = obj["domains"] as? [Any] ?? []
-        var domains: [String] = []
-        for item in domainsSrc {
-            guard let s = item as? String else { continue }
-            let d = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "."))
-                .lowercased()
-            if !d.isEmpty { domains.append(d) }
-        }
-        let ipRules = (obj["ipRules"] as? [Any] ?? []).compactMap { item -> String? in
-            let s = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return s.isEmpty ? nil : s
-        }
+        // 旧数据分成域名和 IP 两段，拼成同一个列表。
+        let lines = obj["lines"] != nil
+            ? ruleStrings(obj["lines"])
+            : ruleStrings(obj["domains"]) + ruleStrings(obj["ipRules"])
         return RuleDraft(
             selectedAreaIds: areaIds,
             dbUrl: obj["dbUrl"] as? String ?? "",
-            domains: domains,
-            ipRules: ipRules,
+            lines: lines,
         )
+    }
+
+    private static func ruleStrings(_ value: Any?) -> [String] {
+        (value as? [Any] ?? []).compactMap { item -> String? in
+            let s = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return s.isEmpty ? nil : s
+        }
     }
 
     func saveRules(_ draft: RuleDraft) {
         let obj: [String: Any] = [
             "selectedAreaIds": draft.selectedAreaIds.sorted().map { NSNumber(value: $0) },
             "dbUrl": draft.dbUrl,
-            "domains": draft.domains,
-            "ipRules": draft.ipRules,
+            "lines": draft.lines,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: obj),
            let raw = String(data: data, encoding: .utf8) {

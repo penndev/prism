@@ -84,7 +84,7 @@ const messages = {
       "只填<strong>需要代理</strong>的域名，不需要代理的不必写。格式：",
     ruleDomainLine: "一行一个域名，空行忽略。",
     ruleDomainComment:
-      "以 <code>!</code> 开头的是分组注释，不会当成域名。",
+      "以 <code>#</code> 开头的是分组注释，不会当成域名。",
     ruleDomainMatch:
       "后缀匹配：写 <code>google.com</code> 时，<code>www.google.com</code>、<code>mail.google.com</code> 都会命中。",
     ruleDomainNoUrl:
@@ -233,7 +233,7 @@ const messages = {
       "List only domains that <strong>should</strong> use the proxy. Leave out names that should stay direct. Format:",
     ruleDomainLine: "One domain per line; blank lines are ignored.",
     ruleDomainComment:
-      "Lines starting with <code>!</code> are section comments, not domains.",
+      "Lines starting with <code>#</code> are section comments, not domains.",
     ruleDomainMatch:
       "Suffix match: <code>google.com</code> also matches <code>www.google.com</code> and <code>mail.google.com</code>.",
     ruleDomainNoUrl:

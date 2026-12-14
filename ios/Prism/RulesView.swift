@@ -10,15 +10,9 @@ struct RulesView: View {
             PreferenceGroup(title: "") {
                 PreferenceRow(
                     title: store.t("rules_entry_domain"),
-                    value: domainValue,
+                    value: listValue,
                     description: store.t("rules_entry_domain_desc"),
-                ) { path.append(.domainRules) }
-                PreferenceDivider()
-                PreferenceRow(
-                    title: store.t("rules_entry_ip"),
-                    value: ipValue,
-                    description: store.t("rules_entry_ip_desc"),
-                ) { path.append(.ipRules) }
+                ) { path.append(.ruleList) }
                 PreferenceDivider()
                 PreferenceRow(
                     title: store.t("rules_entry_geo"),
@@ -33,19 +27,24 @@ struct RulesView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var domainValue: String {
-        let count = store.rules.domains.filter {
-            isDomainName($0.components(separatedBy: ",")[0].trimmingCharacters(in: .whitespaces))
-        }.count
-        return count == 0 ? store.t("rules_domain_empty") : store.t("rules_domain_count", count)
-    }
-
-    private var ipValue: String {
-        let count = store.rules.ipRules.filter {
-            let cidr = $0.components(separatedBy: ",")[0].components(separatedBy: "/")[0]
-            return parseIP(cidr.trimmingCharacters(in: .whitespaces)) != nil
-        }.count
-        return count == 0 ? store.t("rules_domain_empty") : store.t("rules_ip_count", count)
+    private var listValue: String {
+        var domains = 0
+        var ips = 0
+        for line in store.rules.lines {
+            let head = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)[0]
+                .trimmingCharacters(in: .whitespaces)
+            if parseCIDR(head) != nil {
+                ips += 1
+            } else if isDomainName(head) {
+                domains += 1
+            }
+        }
+        switch (domains, ips) {
+        case (0, 0): return store.t("rules_domain_empty")
+        case (_, 0): return store.t("rules_domain_count", domains)
+        case (0, _): return store.t("rules_ip_count", ips)
+        default: return store.t("rules_domain_count", domains) + " · " + store.t("rules_ip_count", ips)
+        }
     }
 
     private var geoValue: String {
@@ -55,13 +54,8 @@ struct RulesView: View {
     }
 }
 
-/// 按行编辑的规则页，域名规则和 IP 段规则共用。返回时把整理好的行写回 RuleDraft 里 field 指向的字段。
+/// 按行编辑域名和 IP，返回时整理后写回 lines。
 struct RuleTextView: View {
-    let titleKey: String
-    let hintKey: String
-    let placeholderKey: String
-    let field: WritableKeyPath<RuleDraft, [String]>
-
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -73,7 +67,7 @@ struct RuleTextView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(store.t(hintKey))
+                Text(store.t("rules_domain_hint"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
@@ -84,7 +78,7 @@ struct RuleTextView: View {
                         .padding(8)
                         .scrollContentBackground(.hidden)
                     if text.isEmpty {
-                        Text(store.t(placeholderKey))
+                        Text(store.t("rules_domain_placeholder"))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 16)
@@ -113,7 +107,7 @@ struct RuleTextView: View {
             .background(Color(.systemGroupedBackground))
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(store.t(titleKey))
+        .navigationTitle(store.t("rules_domain_title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
@@ -160,14 +154,16 @@ struct RuleTextView: View {
             }
         }
         .onAppear {
-            text = store.rules[keyPath: field].joined(separator: "\n")
+            text = store.rules.lines.joined(separator: "\n")
         }
     }
 
     private func saveAndBack() {
         store.updateRules {
             var next = $0
-            next[keyPath: field] = parseRuleLines(text)
+            next.lines = cleanRuleLines(text.split(whereSeparator: \.isNewline).map {
+                $0.trimmingCharacters(in: .whitespaces)
+            }.filter { !$0.isEmpty })
             return next
         }
         dismiss()
@@ -205,20 +201,6 @@ struct RuleTextView: View {
             }
         }
     }
-}
-
-private func parseRuleLines(_ raw: String) -> [String] {
-    var seen = [String]()
-    var set = Set<String>()
-    for item in raw.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
-        let d = item.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            .lowercased()
-        if !d.isEmpty && set.insert(d).inserted {
-            seen.append(d)
-        }
-    }
-    return seen
 }
 
 private func fetchPlainText(_ url: String) throws -> String {

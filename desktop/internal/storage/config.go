@@ -84,9 +84,10 @@ func normalizeServers(servers []ServerEntry) []ServerEntry {
 type RuleConfig struct {
 	// AreaIDs 要直连的地区。空表示不做地域判断，按 IP 看到的连接都走代理。
 	AreaIDs []uint32 `json:"areaIds"`
-	// Domains 域名规则原文（按行）。空字符串表示域名规则暂不生效。
+	// Rules 规则页输入框的原文，域名和 IP 写在一起。空字符串表示这两类规则都不生效。
+	Rules string `json:"rules"`
+	// Domains、IPRules 是旧版分开存的两段，只在 Rules 为空时读，新保存不再写。
 	Domains string `json:"domains"`
-	// IPRules IP 段规则原文（按行），格式 "网段[,动作]"。只匹配目标是 IP 的连接。
 	IPRules string `json:"ipRules"`
 }
 

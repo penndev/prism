@@ -35,7 +35,7 @@ func TestMatchIP(t *testing.T) {
 
 func TestDedupeIPText(t *testing.T) {
 	in := "1.1.1.1,PROXY\r\n1.1.1.1/32,REJECT\n10.1.2.3/8,DIRECT\n10.1.0.0/16,DIRECT\n10.0.0.0/8\n2001:DB8::1\n2001:db8::1/128,REJECT\n# comment\nbad/99\n"
-	got := dedupeLines(in, ipKey)
+	got := cleanRuleText(in)
 	want := "1.1.1.1/32,REJECT\n10.1.0.0/16,DIRECT\n10.0.0.0/8\n2001:db8::1/128,REJECT\n# comment\nbad/99\n"
 	if got != want {
 		t.Fatalf("got %q\nwant %q", got, want)

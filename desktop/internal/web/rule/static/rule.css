@@ -92,18 +92,6 @@ body {
   gap: 16px;
 }
 
-/* 左栏上下放域名规则和 IP 段规则，平分高度 */
-.column {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.column .panel {
-  flex: 1;
-}
-
 .panel {
   min-height: 0;
   display: flex;

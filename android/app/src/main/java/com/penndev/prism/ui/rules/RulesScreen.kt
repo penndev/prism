@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -29,26 +30,20 @@ import com.penndev.prism.vpn.VpnController
 @Composable
 fun RulesScreen(
     state: PrismUiState,
-    onOpenDomain: () -> Unit,
-    onOpenIp: () -> Unit,
+    onOpenRules: () -> Unit,
     onOpenGeo: () -> Unit,
 ) {
     val rules = state.rules
-    val domainCount = rules.domains.count { line ->
-        android.util.Patterns.DOMAIN_NAME.matcher(line.substringBefore(',').trim()).matches()
-    }
-    val domainValue = if (domainCount == 0) {
-        stringResource(R.string.rules_domain_empty)
-    } else {
-        stringResource(R.string.rules_domain_count, domainCount)
-    }
-    val ipCount = rules.ipRules.count { line ->
-        VpnController.parseIp(line.substringBefore(',').substringBefore('/').trim()) != null
-    }
-    val ipValue = if (ipCount == 0) {
-        stringResource(R.string.rules_domain_empty)
-    } else {
-        stringResource(R.string.rules_ip_count, ipCount)
+    val parsed = remember(rules.lines) { rules.lines.mapNotNull { VpnController.parseRuleLine(it) } }
+    val ipCount = parsed.count { it.addr != null }
+    val domainCount = parsed.size - ipCount
+    val domainLabel = stringResource(R.string.rules_domain_count, domainCount)
+    val ipLabel = stringResource(R.string.rules_ip_count, ipCount)
+    val listValue = when {
+        domainCount == 0 && ipCount == 0 -> stringResource(R.string.rules_domain_empty)
+        ipCount == 0 -> domainLabel
+        domainCount == 0 -> ipLabel
+        else -> "$domainLabel · $ipLabel"
     }
     val geoValue = if (rules.selectedAreaIds.isEmpty()) {
         stringResource(R.string.rules_geo_all_proxy)
@@ -79,15 +74,8 @@ fun RulesScreen(
                 PreferenceRow(
                     title = stringResource(R.string.rules_entry_domain),
                     description = stringResource(R.string.rules_entry_domain_desc),
-                    value = domainValue,
-                    onClick = onOpenDomain,
-                )
-                PreferenceDivider()
-                PreferenceRow(
-                    title = stringResource(R.string.rules_entry_ip),
-                    description = stringResource(R.string.rules_entry_ip_desc),
-                    value = ipValue,
-                    onClick = onOpenIp,
+                    value = listValue,
+                    onClick = onOpenRules,
                 )
                 PreferenceDivider()
                 PreferenceRow(

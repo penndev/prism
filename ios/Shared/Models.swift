@@ -116,8 +116,7 @@ struct Subscription: Codable, Equatable, Identifiable {
 struct RuleDraft: Equatable {
     var selectedAreaIds: Set<Int64> = []
     var dbUrl: String = ""
-    var domains: [String] = ["google.com"]
-    var ipRules: [String] = []
+    var lines: [String] = ["google.com"]
 }
 
 struct TrafficUi: Equatable {
@@ -172,6 +171,94 @@ func parseIP(_ s: String) -> [UInt8]? {
         return Array(b[12...])
     }
     return b
+}
+
+/// "网段"或单个 IP。掩码不是数字、超出地址长度、或多了一个斜杠时返回 nil。
+func parseCIDR(_ head: String) -> (addr: [UInt8], bits: Int)? {
+    let parts = head.split(separator: "/", omittingEmptySubsequences: false)
+    if parts.count > 2 { return nil }
+    guard let addr = parseIP(parts[0].trimmingCharacters(in: .whitespaces)) else { return nil }
+    let maxBits = addr.count * 8
+    if parts.count == 1 { return (addr, maxBits) }
+    guard let bits = Int(parts[1].trimmingCharacters(in: .whitespaces)), (0...maxBits).contains(bits) else {
+        return nil
+    }
+    return (addr, bits)
+}
+
+/// IP 段规则表的 key：地址按掩码清零后的字节，末尾加掩码长度。
+func ipKey(_ addr: [UInt8], _ bits: Int) -> [UInt8] {
+    var key = addr.indices.map { i -> UInt8 in
+        let keep = min(max(bits - i * 8, 0), 8)
+        return addr[i] & UInt8(truncatingIfNeeded: 0xff << (8 - keep))
+    }
+    key.append(UInt8(bits))
+    return key
+}
+
+/// 编辑页保存时整理规则。同一个域名或网段只留最后一行；子域名的最近上级、小网段的最近大网段
+/// 动作相同时删掉，动作不同的是例外，保留。单个 IP 补上 /32 或 /128。注释和解析不了的行原样保留。
+func cleanRuleLines(_ lines: [String]) -> [String] {
+    struct Rule {
+        var action: String
+        var domain: String?
+        var addr: [UInt8]?
+        var bits = 0
+    }
+    let rules = lines.map { line -> Rule? in
+        let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+        let head = parts[0].trimmingCharacters(in: .whitespaces)
+        let action = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces).uppercased() : ""
+        var rule = Rule(action: action == "DIRECT" || action == "REJECT" ? action : "PROXY")
+        if let cidr = parseCIDR(head) {
+            rule.addr = cidr.addr
+            rule.bits = cidr.bits
+            return rule
+        }
+        let domain = head.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        guard isDomainName(domain) else { return nil }
+        rule.domain = domain
+        return rule
+    }
+    var lastDomain: [String: Int] = [:]
+    var lastIP: [[UInt8]: Int] = [:]
+    for (i, rule) in rules.enumerated() {
+        guard let rule else { continue }
+        if let addr = rule.addr {
+            lastIP[ipKey(addr, rule.bits)] = i
+        } else if let domain = rule.domain {
+            lastDomain[domain] = i
+        }
+    }
+
+    var out: [String] = []
+    for (i, line) in lines.enumerated() {
+        guard let rule = rules[i] else {
+            out.append(line)
+            continue
+        }
+        var parent: Int?
+        if let addr = rule.addr {
+            if lastIP[ipKey(addr, rule.bits)] != i { continue }
+            for b in stride(from: rule.bits - 1, through: 0, by: -1) where parent == nil {
+                parent = lastIP[ipKey(addr, b)]
+            }
+        } else if var d = rule.domain {
+            if lastDomain[d] != i { continue }
+            while parent == nil, let dot = d.firstIndex(of: ".") {
+                d = String(d[d.index(after: dot)...])
+                parent = lastDomain[d]
+            }
+        }
+        if let parent, rules[parent]?.action == rule.action { continue }
+        let head = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)[0]
+        if rule.addr != nil && !head.contains("/") {
+            out.append(head.trimmingCharacters(in: .whitespaces) + "/\(rule.bits)" + line[head.endIndex...])
+        } else {
+            out.append(line)
+        }
+    }
+    return out
 }
 
 private func encodeUserinfo(_ value: String) -> String {

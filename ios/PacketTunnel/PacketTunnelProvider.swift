@@ -173,24 +173,17 @@ private struct Rules {
     init(raw: String?) {
         self.raw = raw
         draft = Prefs.decodeRules(raw)
-        for line in draft.domains {
-            let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
-            let domain = parts[0].trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased()
-            if isDomainName(domain) { domains[domain] = parseAction(parts) }
-        }
-        // 不带掩码的单个 IP 按 /32 或 /128，解析不了的行忽略。
         var bits = Set<Int>()
-        for line in draft.ipRules {
+        for line in draft.lines {
             let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
-            let cidr = parts[0].split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let addr = parseIP(cidr[0].trimmingCharacters(in: .whitespaces)) else { continue }
-            var n = addr.count * 8
-            if cidr.count > 1 {
-                guard let v = Int(cidr[1].trimmingCharacters(in: .whitespaces)), (0...n).contains(v) else { continue }
-                n = v
+            let head = parts[0].trimmingCharacters(in: .whitespaces)
+            if let cidr = parseCIDR(head) {
+                ipRoutes[ipKey(cidr.addr, cidr.bits)] = parseAction(parts)
+                bits.insert(cidr.bits)
+                continue
             }
-            ipRoutes[ipKey(addr, n)] = parseAction(parts)
-            bits.insert(n)
+            let domain = head.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            if isDomainName(domain) { domains[domain] = parseAction(parts) }
         }
         ipBits = bits.sorted(by: >)
     }
@@ -222,15 +215,6 @@ private func parseAction(_ parts: [Substring]) -> Int {
     case "REJECT": return EngineRouteReject
     default: return EngineRouteProxy
     }
-}
-
-private func ipKey(_ addr: [UInt8], _ bits: Int) -> [UInt8] {
-    var key = addr.indices.map { i -> UInt8 in
-        let keep = min(max(bits - i * 8, 0), 8)
-        return addr[i] & UInt8(truncatingIfNeeded: 0xff << (8 - keep))
-    }
-    key.append(UInt8(bits))
-    return key
 }
 
 private final class TunnelHandler: NSObject, EngineHandlerProtocol {

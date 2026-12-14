@@ -44,13 +44,16 @@ object VpnController {
     var session: ServerItem? = null
         private set
 
-    // 域名 → Engine.RouteXxx。规则行是 "域名[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
+    // 域名 → Engine.RouteXxx。规则行是 "域名或网段[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
     @Volatile
     private var domainRoutes: Map<String, Long> = emptyMap()
 
     // IP 段规则。网段按掩码规整后做 key，查询时按出现过的掩码长度从长到短各查一次，
     // 耗时只和掩码长度种类有关、和规则条数无关，且更具体的网段优先。
     private class IpTable(val routes: Map<String, Long>, val bits: List<Int>)
+
+    /** 解析好的一行规则：addr 不为空时是网段，否则是 domain。 */
+    class RuleLine(val domain: String?, val addr: ByteArray?, val bits: Int, val action: Long)
 
     @Volatile
     private var ipTable = IpTable(emptyMap(), emptyList())
@@ -59,25 +62,77 @@ object VpnController {
     var rules: RuleDraft = RuleDraft()
         set(value) {
             field = value
-            domainRoutes = value.domains.mapNotNull { line ->
-                val domain = line.substringBefore(',').trim()
-                if (!android.util.Patterns.DOMAIN_NAME.matcher(domain).matches()) return@mapNotNull null
-                domain to parseAction(line)
-            }.toMap()
-
-            // 规则行是 "网段[,动作]"，不带掩码的单个 IP 按 /32 或 /128，解析不了的行忽略。
+            val domains = HashMap<String, Long>()
             val routes = HashMap<String, Long>()
             val bits = sortedSetOf<Int>(reverseOrder())
-            for (line in value.ipRules) {
-                val cidr = line.substringBefore(',').trim()
-                val addr = parseIp(cidr.substringBefore('/')) ?: continue
-                val n = if ('/' in cidr) cidr.substringAfter('/').toIntOrNull() ?: continue else addr.size * 8
-                if (n !in 0..addr.size * 8) continue
-                routes[ipKey(addr, n)] = parseAction(line)
-                bits.add(n)
+            for (line in value.lines) {
+                val r = parseRuleLine(line) ?: continue
+                if (r.addr != null) {
+                    routes[ipKey(r.addr, r.bits)] = r.action
+                    bits.add(r.bits)
+                } else if (r.domain != null) {
+                    domains[r.domain] = r.action
+                }
             }
+            domainRoutes = domains
             ipTable = IpTable(routes, bits.toList())
         }
+
+    /**
+     * 编辑页保存时整理规则。同一个域名或网段只留最后一行；子域名的最近上级、小网段的最近大网段
+     * 动作相同时删掉，动作不同的是例外，保留。单个 IP 补上 /32 或 /128。注释和解析不了的行原样保留。
+     */
+    fun cleanRuleLines(lines: List<String>): List<String> {
+        val parsed = lines.map { parseRuleLine(it) }
+        val lastDomain = HashMap<String, Int>()
+        val lastIp = HashMap<String, Int>()
+        parsed.forEachIndexed { i, r ->
+            when {
+                r == null -> {}
+                r.addr != null -> lastIp[ipKey(r.addr, r.bits)] = i
+                r.domain != null -> lastDomain[r.domain] = i
+            }
+        }
+        val out = ArrayList<String>(lines.size)
+        for ((i, line) in lines.withIndex()) {
+            val r = parsed[i]
+            if (r == null) {
+                out.add(line)
+                continue
+            }
+            var parent: Int? = null
+            if (r.addr != null) {
+                if (lastIp[ipKey(r.addr, r.bits)] != i) continue
+                var b = r.bits - 1
+                while (parent == null && b >= 0) parent = lastIp[ipKey(r.addr, b--)]
+            } else if (r.domain != null) {
+                if (lastDomain[r.domain] != i) continue
+                var d: String = r.domain
+                while (parent == null && '.' in d) {
+                    d = d.substringAfter('.')
+                    parent = lastDomain[d]
+                }
+            }
+            if (parent != null && parsed[parent]?.action == r.action) continue
+            val head = line.substringBefore(',')
+            out.add(if (r.addr != null && '/' !in head) "${head.trim()}/${r.bits}${line.substring(head.length)}" else line)
+        }
+        return out
+    }
+
+    /** 解析 "域名或网段[,动作]"，注释和解析不了的行返回 null。IP 优先，1.1.1.1 不当成域名。 */
+    fun parseRuleLine(line: String): RuleLine? {
+        val head = line.substringBefore(',').trim()
+        val action = parseAction(line)
+        val addr = parseIp(head.substringBefore('/').trim())
+        if (addr != null) {
+            val bits = if ('/' in head) head.substringAfter('/').trim().toIntOrNull() else addr.size * 8
+            return if (bits != null && bits in 0..addr.size * 8) RuleLine(null, addr, bits, action) else null
+        }
+        val domain = head.trim('.').lowercase()
+        if (!android.util.Patterns.DOMAIN_NAME.matcher(domain).matches()) return null
+        return RuleLine(domain, null, 0, action)
+    }
 
     private fun parseAction(line: String): Long = when (line.substringAfter(',', "").trim().uppercase()) {
         "DIRECT" -> Engine.RouteDirect

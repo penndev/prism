@@ -48,14 +48,14 @@ import com.penndev.prism.ui.server.ServerEditScreen
 import com.penndev.prism.ui.settings.SettingsScreen
 import com.penndev.prism.ui.subscribe.SubscribeScreen
 import com.penndev.prism.ui.theme.PrismTheme
+import com.penndev.prism.vpn.VpnController
 
 private object Routes {
     const val Home = "home"
     const val Settings = "settings"
     const val Logs = "logs"
     const val Rules = "rules"
-    const val RulesDomain = "rules/domain"
-    const val RulesIp = "rules/ip"
+    const val RulesList = "rules/list"
     const val RulesGeo = "rules/geo"
     const val Subscribe = "subscribe"
     const val ServerEdit = "server/edit"
@@ -163,30 +163,17 @@ fun PrismApp(viewModel: PrismViewModel) {
                 composable(Routes.Rules) {
                     RulesScreen(
                         state = state,
-                        onOpenDomain = { navController.navigate(Routes.RulesDomain) },
-                        onOpenIp = { navController.navigate(Routes.RulesIp) },
+                        onOpenRules = { navController.navigate(Routes.RulesList) },
                         onOpenGeo = { navController.navigate(Routes.RulesGeo) },
                     )
                 }
-                composable(Routes.RulesDomain) {
+                composable(Routes.RulesList) {
                     RuleTextScreen(
-                        title = R.string.rules_domain_title,
-                        hint = R.string.rules_domain_hint,
-                        placeholder = R.string.rules_domain_placeholder,
-                        lines = state.rules.domains,
+                        lines = state.rules.lines,
                         viewModel = viewModel,
-                        onSave = { lines -> viewModel.updateRules { it.copy(domains = lines) } },
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.RulesIp) {
-                    RuleTextScreen(
-                        title = R.string.rules_ip_title,
-                        hint = R.string.rules_ip_hint,
-                        placeholder = R.string.rules_ip_placeholder,
-                        lines = state.rules.ipRules,
-                        viewModel = viewModel,
-                        onSave = { lines -> viewModel.updateRules { it.copy(ipRules = lines) } },
+                        onSave = { lines ->
+                            viewModel.updateRules { it.copy(lines = VpnController.cleanRuleLines(lines)) }
+                        },
                         onBack = { navController.popBackStack() },
                     )
                 }

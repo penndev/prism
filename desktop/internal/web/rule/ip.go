@@ -34,16 +34,6 @@ func parseIPLine(line string) (netip.Prefix, string, bool) {
 	return p.Masked(), action, true
 }
 
-// ipKey 返回规整后的网段，供保存时去重。解析不了返回空字符串。
-// 1.1.1.1 和 1.1.1.1/32、10.1.2.3/8 和 10.0.0.0/8 都是同一个网段。
-func ipKey(line string) string {
-	p, _, ok := parseIPLine(line)
-	if !ok {
-		return ""
-	}
-	return p.String()
-}
-
 // setIPRules 用文本重建 IP 段规则表。同一网段后出现的行覆盖前面的。
 func setIPRules(text string) {
 	t := &ipTable{routes: map[netip.Prefix]int{}}

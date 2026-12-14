@@ -3,7 +3,6 @@ package com.penndev.prism.ui.rules
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,13 +57,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 按行编辑的规则页，域名规则和 IP 段规则共用。返回时把整理好的行交给 onSave。 */
+/** 按行编辑域名和 IP，返回时把非空行交给 onSave。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RuleTextScreen(
-    @StringRes title: Int,
-    @StringRes hint: Int,
-    @StringRes placeholder: Int,
     lines: List<String>,
     viewModel: PrismViewModel,
     onSave: (List<String>) -> Unit,
@@ -81,7 +77,7 @@ fun RuleTextScreen(
     var linkDialog by rememberSaveable { mutableStateOf(false) }
 
     fun saveAndBack() {
-        onSave(parseRuleLines(text))
+        onSave(text.split('\n', '\r').map { it.trim() }.filter { it.isNotEmpty() })
         onBack()
     }
 
@@ -153,7 +149,7 @@ fun RuleTextScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         TopAppBar(
-            title = { Text(stringResource(title)) },
+            title = { Text(stringResource(R.string.rules_domain_title)) },
             windowInsets = WindowInsets(0),
             navigationIcon = {
                 IconButton(onClick = { saveAndBack() }) {
@@ -178,7 +174,7 @@ fun RuleTextScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                stringResource(hint),
+                stringResource(R.string.rules_domain_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
@@ -200,7 +196,7 @@ fun RuleTextScreen(
                     Box(Modifier.fillMaxWidth()) {
                         if (text.isEmpty()) {
                             Text(
-                                stringResource(placeholder),
+                                stringResource(R.string.rules_domain_placeholder),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -292,14 +288,4 @@ fun RuleTextScreen(
             }
         }
     }
-}
-
-private fun parseRuleLines(raw: String): List<String> {
-    // 按行保留，注释行也存着方便回看；VpnController 解析规则时会再过滤。
-    val seen = LinkedHashSet<String>()
-    raw.split('\n', '\r').forEach { item ->
-        val d = item.trim().trim('.').lowercase()
-        if (d.isNotEmpty()) seen.add(d)
-    }
-    return seen.toList()
 }
