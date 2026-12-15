@@ -6,6 +6,7 @@ const state = {
   editingDb: false,
   areas: [],
   parents: new Map(), // 地区 id → 父节点，取消勾选时要沿着它往上拆开祖先
+  geoMode: "global",
   areaIds: new Set(),
   expanded: new Set(),
 };
@@ -46,7 +47,7 @@ function save(clean) {
     const sent = ruleText.value;
     const saved = await api("/rule/api/config" + (clean ? "?clean" : ""), {
       method: "PUT",
-      json: { areaIds: state.db ? [...state.areaIds] : [], rules: sent },
+      json: { geoMode: state.geoMode, areaIds: state.db ? [...state.areaIds] : [], rules: sent },
     });
     if (ruleText.value !== sent || saved.rules === sent) return;
     const start = ruleText.selectionStart;
@@ -216,7 +217,10 @@ function render() {
   $("btnChangeDb").textContent = t(state.editingDb ? "button.cancel" : "button.replace");
   $("btnDeleteDb").hidden = !hasDb;
   $("dbEditor").hidden = hasDb && !state.editingDb;
-  $("areaPicker").hidden = !hasDb;
+  const pickAreas = state.geoMode === "bypass" || state.geoMode === "selected";
+  $("areaPicker").hidden = !hasDb || !pickAreas;
+  $("geoHint").textContent = t("geo.hint." + state.geoMode);
+  for (const input of $("geoModes").querySelectorAll("input")) input.checked = input.value === state.geoMode;
   $("selectedCount").textContent = t("geo.selectedCount", { count: state.areaIds.size });
   renderTree();
 }
@@ -228,6 +232,8 @@ function updateDb(busyKey, request) {
   return enqueue(async () => {
     state.db = await request();
     state.editingDb = false;
+    // 和 replyDBChanged 一致：选中绕过、选中代理清空地区后改回全局代理。
+    if (state.geoMode === "bypass" || state.geoMode === "selected") state.geoMode = "global";
     state.areaIds = new Set();
     state.expanded = new Set();
     await loadAreas();
@@ -274,6 +280,13 @@ $("dbFile").addEventListener("change", (ev) => {
   updateDb("db.status.uploading", () => api("/rule/api/db/upload", { method: "POST", body }));
 });
 
+$("geoModes").addEventListener("change", (ev) => {
+  if (ev.target.name !== "geoMode") return;
+  state.geoMode = ev.target.value;
+  render();
+  scheduleSave();
+});
+
 $("areaFilter").addEventListener("input", renderTree);
 
 $("areaTree").addEventListener("click", (ev) => {
@@ -289,7 +302,7 @@ $("areaTree").addEventListener("change", (ev) => {
   if (ev.target.checked) {
     ids.add(id);
   } else {
-    // 勾中父级等于整棵子树直连。要排除的节点可能是被某个祖先带上的：
+    // 勾中父级等于整棵子树都算选中。要排除的节点可能是被某个祖先带上的：
     // 从最上面被勾的祖先开始一路拆开，把路径以外的旁支单独勾回去。
     const path = [];
     for (let p = state.parents.get(id); p; p = state.parents.get(p.id)) path.unshift(p);
@@ -359,6 +372,7 @@ $("btnInvert").addEventListener("click", () => {
   try {
     const [db, cfg] = await Promise.all([api("/rule/api/db"), api("/rule/api/config")]);
     state.db = db;
+    state.geoMode = cfg.geoMode;
     state.areaIds = new Set(cfg.areaIds || []);
     ruleText.value = cfg.rules;
     await loadAreas();

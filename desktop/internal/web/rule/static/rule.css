@@ -116,6 +116,32 @@ body {
   font-size: 13px;
 }
 
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.modes label:has(:checked) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.modes input {
+  margin: 0;
+}
+
 .muted {
   color: var(--muted);
   font-size: 13px;

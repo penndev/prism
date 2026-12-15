@@ -162,19 +162,20 @@ private func packetBlob(_ packets: [Data]) -> Data {
 
 /// 解析好的规则。规则行是 "域名或网段[,DIRECT|REJECT|PROXY]"，动作缺省或写错都按代理。
 private struct Rules {
-    let raw: String?
-    let draft: RuleDraft
+    // raw 是地域设置原文，stamp 是规则行文件的修改时间，用来判断要不要重新读。
+    var raw: String?
+    var draft = RuleDraft()
+    let stamp: Date?
     var domains: [String: Int] = [:]
     // IP 段按掩码清零后的字节加掩码长度做 key，查询时按出现过的掩码长度从长到短各查一次，
     // 耗时和规则条数无关，且更具体的网段优先。
     var ipRoutes: [[UInt8]: Int] = [:]
     var ipBits: [Int] = []
 
-    init(raw: String?) {
-        self.raw = raw
-        draft = Prefs.decodeRules(raw)
+    init(stamp: Date?) {
+        self.stamp = stamp
         var bits = Set<Int>()
-        for line in draft.lines {
+        for line in Prefs.loadRuleLines() {
             let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
             let head = parts[0].trimmingCharacters(in: .whitespaces)
             if let cidr = parseCIDR(head) {
@@ -229,13 +230,18 @@ private final class TunnelHandler: NSObject, EngineHandlerProtocol {
     }
 
     /// needFake / route 在多个 Go 线程上并发调用，每次 DNS 查询和连接都要用。
-    /// 规则在 App 里改，扩展收不到通知，所以每次比一下原文，变了才重新解析。
+    /// 规则在 App 里改，扩展收不到通知，所以每次比一下设置原文和规则文件的修改时间。
+    /// 只改了地域设置时沿用解析好的规则表，几万行规则只在文件变了才重新解析。
     private func currentRules() -> Rules {
         let raw = Prefs().rulesRaw()
+        let attrs = try? FileManager.default.attributesOfItem(atPath: Prefs.ruleLinesFile.path)
+        let stamp = attrs?[.modificationDate] as? Date
         rulesLock.lock()
         defer { rulesLock.unlock() }
-        if let cached = cachedRules, cached.raw == raw { return cached }
-        let rules = Rules(raw: raw)
+        if let cached = cachedRules, cached.raw == raw, cached.stamp == stamp { return cached }
+        var rules = cachedRules.flatMap { $0.stamp == stamp ? $0 : nil } ?? Rules(stamp: stamp)
+        rules.raw = raw
+        rules.draft = Prefs.decodeRules(raw)
         cachedRules = rules
         return rules
     }
@@ -283,20 +289,34 @@ private final class TunnelHandler: NSObject, EngineHandlerProtocol {
         currentRules().matchDomain(name ?? "") != nil
     }
 
-    // 依次看域名规则、IP 段规则，都没命中再按地域：没库或没勾选时走代理，勾选的地区直连。
-    // 目标是域名时 IP 段规则不会命中，不为此额外解析域名。
+    // 依次看域名规则、IP 段规则，都没命中再按地域模式。目标是域名时 IP 段规则不会命中，不为此额外解析域名。
     func route(_ network: String?, address: String?) -> Int {
         let address = address ?? ""
         let rules = currentRules()
-        let areaIds = rules.draft.selectedAreaIds
         var route = EngineRouteProxy
         let host = (address.lastIndex(of: ":").map { String(address[..<$0]) } ?? address)
             .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         if let r = rules.matchDomain(host) ?? rules.matchIP(host) {
             route = r
-        } else if !areaIds.isEmpty && FileManager.default.fileExists(atPath: ipregionFile().path) {
-            ensureDb()
-            if inSelectedAreas(ipregionLookupIds(address), areaIds) { route = EngineRouteDirect }
+        } else {
+            let areaIds = rules.draft.selectedAreaIds
+            // IP 库打不开时查不到地区，两种选中模式都走代理。
+            switch rules.draft.geoMode {
+            case geoLocal:
+                route = EngineRouteDirect
+            case geoBypass:
+                ensureDb()
+                if EngineIpregionStatus() != nil && inSelectedAreas(ipregionLookupIds(address), areaIds) {
+                    route = EngineRouteDirect
+                }
+            case geoSelected:
+                ensureDb()
+                if EngineIpregionStatus() != nil && !inSelectedAreas(ipregionLookupIds(address), areaIds) {
+                    route = EngineRouteDirect
+                }
+            default:
+                break
+            }
         }
         let tag: String
         switch route {

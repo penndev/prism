@@ -113,7 +113,13 @@ struct Subscription: Codable, Equatable, Identifiable {
     var remark: String = ""
 }
 
+let geoGlobal = "global"
+let geoLocal = "local"
+let geoBypass = "bypass"
+let geoSelected = "selected"
+
 struct RuleDraft: Equatable {
+    var geoMode: String = geoGlobal
     var selectedAreaIds: Set<Int64> = []
     var dbUrl: String = ""
     var lines: [String] = ["google.com"]

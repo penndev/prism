@@ -80,15 +80,36 @@ func normalizeServers(servers []ServerEntry) []ServerEntry {
 	return out
 }
 
+const (
+	GeoGlobal   = "global"   // 全局代理
+	GeoLocal    = "local"    // 本地模式
+	GeoBypass   = "bypass"   // 选中绕过：勾选的地区直连，其余代理
+	GeoSelected = "selected" // 选中代理：勾选的地区代理，其余直连
+)
+
 // RuleConfig 规则配置。
 type RuleConfig struct {
-	// AreaIDs 要直连的地区。空表示不做地域判断，按 IP 看到的连接都走代理。
+	// GeoMode 是上面四个常量之一。全局代理和本地模式不看 AreaIDs。
+	GeoMode string `json:"geoMode"`
+	// AreaIDs 选中绕过、选中代理时勾选的地区。
 	AreaIDs []uint32 `json:"areaIds"`
 	// Rules 规则页输入框的原文，域名和 IP 写在一起。空字符串表示这两类规则都不生效。
 	Rules string `json:"rules"`
-	// Domains、IPRules 是旧版分开存的两段，只在 Rules 为空时读，新保存不再写。
-	Domains string `json:"domains"`
-	IPRules string `json:"ipRules"`
+}
+
+// GeoDirect 报告域名和 IP 段都没命中时，这条连接要不要直连。
+// looked 为 false 表示 IP 库打不开：选中绕过、选中代理都改走代理，避免没库时把流量放直连。
+func GeoDirect(mode string, looked, inArea bool) bool {
+	switch mode {
+	case GeoLocal:
+		return true
+	case GeoBypass:
+		return looked && inArea
+	case GeoSelected:
+		return looked && !inArea
+	default:
+		return false
+	}
 }
 
 const (

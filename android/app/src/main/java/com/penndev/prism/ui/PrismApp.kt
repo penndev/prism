@@ -48,8 +48,6 @@ import com.penndev.prism.ui.server.ServerEditScreen
 import com.penndev.prism.ui.settings.SettingsScreen
 import com.penndev.prism.ui.subscribe.SubscribeScreen
 import com.penndev.prism.ui.theme.PrismTheme
-import com.penndev.prism.vpn.VpnController
-
 private object Routes {
     const val Home = "home"
     const val Settings = "settings"
@@ -171,9 +169,6 @@ fun PrismApp(viewModel: PrismViewModel) {
                     RuleTextScreen(
                         lines = state.rules.lines,
                         viewModel = viewModel,
-                        onSave = { lines ->
-                            viewModel.updateRules { it.copy(lines = VpnController.cleanRuleLines(lines)) }
-                        },
                         onBack = { navController.popBackStack() },
                     )
                 }

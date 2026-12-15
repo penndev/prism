@@ -4,14 +4,15 @@ import UniformTypeIdentifiers
 struct RulesView: View {
     @EnvironmentObject private var store: Store
     @Binding var path: [AppRoute]
+    @State private var counts: (domains: Int, ips: Int)?
 
     var body: some View {
         ScrollView {
             PreferenceGroup(title: "") {
+                // 统计文字较长，放右侧会把标题挤成窄列，所以接在说明下面。
                 PreferenceRow(
                     title: store.t("rules_entry_domain"),
-                    value: listValue,
-                    description: store.t("rules_entry_domain_desc"),
+                    description: [store.t("rules_entry_domain_desc"), listValue].compactMap { $0 }.joined(separator: "\n"),
                 ) { path.append(.ruleList) }
                 PreferenceDivider()
                 PreferenceRow(
@@ -25,20 +26,29 @@ struct RulesView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(store.t("nav_rules"))
         .navigationBarTitleDisplayMode(.inline)
+        // 规则可能有几万行，放后台数，数完之前不显示个数。
+        .task(id: store.rules.lines) {
+            let lines = store.rules.lines
+            counts = await Task.detached(priority: .userInitiated) {
+                var domains = 0
+                var ips = 0
+                for line in lines {
+                    let head = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)[0]
+                        .trimmingCharacters(in: .whitespaces)
+                    if parseCIDR(head) != nil {
+                        ips += 1
+                    } else if isDomainName(head) {
+                        domains += 1
+                    }
+                }
+                return (domains: domains, ips: ips)
+            }.value
+        }
     }
 
-    private var listValue: String {
-        var domains = 0
-        var ips = 0
-        for line in store.rules.lines {
-            let head = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)[0]
-                .trimmingCharacters(in: .whitespaces)
-            if parseCIDR(head) != nil {
-                ips += 1
-            } else if isDomainName(head) {
-                domains += 1
-            }
-        }
+    private var listValue: String? {
+        guard let counts else { return nil }
+        let (domains, ips) = counts
         switch (domains, ips) {
         case (0, 0): return store.t("rules_domain_empty")
         case (_, 0): return store.t("rules_domain_count", domains)
@@ -48,48 +58,61 @@ struct RulesView: View {
     }
 
     private var geoValue: String {
-        store.rules.selectedAreaIds.isEmpty
-            ? store.t("rules_geo_all_proxy")
-            : store.t("rules_selected_count", store.rules.selectedAreaIds.count)
+        store.t("rules_geo_" + store.rules.geoMode)
     }
 }
 
-/// 按行编辑域名和 IP，返回时整理后写回 lines。
+/// 规则可能有几万行，放进一个文本框打开就卡，所以按行列出，只画看得见的行，增删都立即保存。
 struct RuleTextView: View {
     @EnvironmentObject private var store: Store
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    // 输入框兼做搜索：列表按它过滤，点 + 把它加成新规则。
+    @State private var input = ""
     @State private var sourceUrl = ""
     @State private var fetching = false
     @State private var importingFile = false
     @State private var linkDialog = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(store.t("rules_domain_hint"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                ZStack(alignment: .topLeading) {
-                    TextEditor(text: $text)
-                        .font(.body)
-                        .frame(minHeight: 220)
-                        .padding(8)
-                        .scrollContentBackground(.hidden)
-                    if text.isEmpty {
-                        Text(store.t("rules_domain_placeholder"))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 16)
-                            .allowsHitTesting(false)
+        let query = input.trimmingCharacters(in: .whitespaces)
+        let lines = store.rules.lines
+        let shown = query.isEmpty ? lines : lines.filter { $0.localizedCaseInsensitiveContains(query) }
+        List {
+            Section {
+                HStack {
+                    TextField(store.t("rules_domain_placeholder"), text: $input)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        store.addRules(query)
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
                     }
+                    .disabled(query.isEmpty)
                 }
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            } footer: {
+                Text(store.t("rules_domain_hint"))
             }
-            .padding(16)
+            Section {
+                ForEach(shown.indices, id: \.self) { i in
+                    let line = shown[i]
+                    Text(line)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                store.updateRules {
+                                    var next = $0
+                                    if let k = next.lines.firstIndex(of: line) { next.lines.remove(at: k) }
+                                    return next
+                                }
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                        }
+                }
+            }
         }
+        .listStyle(.insetGrouped)
         .safeAreaInset(edge: .bottom) {
             Button {
                 importingFile = true
@@ -109,15 +132,7 @@ struct RuleTextView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(store.t("rules_domain_title"))
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button {
-                    saveAndBack()
-                } label: {
-                    Image(systemName: "chevron.left")
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     linkDialog = true
@@ -147,35 +162,11 @@ struct RuleTextView: View {
                 if raw.isEmpty {
                     store.snack("subscribe_error_file")
                 } else {
-                    mergeContent(raw)
+                    store.addRules(raw)
                 }
             case .failure:
                 store.snack("subscribe_error_file")
             }
-        }
-        .onAppear {
-            text = store.rules.lines.joined(separator: "\n")
-        }
-    }
-
-    private func saveAndBack() {
-        store.updateRules {
-            var next = $0
-            next.lines = cleanRuleLines(text.split(whereSeparator: \.isNewline).map {
-                $0.trimmingCharacters(in: .whitespaces)
-            }.filter { !$0.isEmpty })
-            return next
-        }
-        dismiss()
-    }
-
-    private func mergeContent(_ raw: String) {
-        let body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if body.isEmpty { return }
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            text = body
-        } else {
-            text += "\n" + body
         }
     }
 
@@ -191,7 +182,7 @@ struct RuleTextView: View {
                 let body = try fetchPlainText(url)
                 await MainActor.run {
                     fetching = false
-                    mergeContent(body)
+                    store.addRules(body)
                 }
             } catch {
                 await MainActor.run {
@@ -245,7 +236,7 @@ struct GeoRulesView: View {
     var body: some View {
         let rules = store.rules
         let hasDb = !store.geoAreas.isEmpty
-        let showAreas = hasDb
+        let showAreas = hasDb && (rules.geoMode == geoBypass || rules.geoMode == geoSelected)
         let showDbEditor = !store.dbReady || editingDb
         let rows = flattenAreas(store.geoAreas, expanded: expandedIds, filter: areaFilter, selectedIds: rules.selectedAreaIds)
 
@@ -322,6 +313,37 @@ struct GeoRulesView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach([geoGlobal, geoLocal, geoBypass, geoSelected], id: \.self) { mode in
+                        PreferenceDivider()
+                        Button {
+                            store.updateRules {
+                                var next = $0
+                                next.geoMode = mode
+                                return next
+                            }
+                        } label: {
+                            HStack {
+                                Text(store.t("rules_geo_" + mode))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if rules.geoMode == mode {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text(store.t("rules_geo_hint_" + rules.geoMode))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if showAreas {

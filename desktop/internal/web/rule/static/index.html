@@ -40,6 +40,13 @@
       <section class="panel">
         <h2 data-i18n="geo.title"></h2>
         <p class="desc" data-i18n="geo.desc"></p>
+        <div id="geoModes" class="modes">
+          <label><input type="radio" name="geoMode" value="global"><span data-i18n="geo.mode.global"></span></label>
+          <label><input type="radio" name="geoMode" value="local"><span data-i18n="geo.mode.local"></span></label>
+          <label><input type="radio" name="geoMode" value="bypass"><span data-i18n="geo.mode.bypass"></span></label>
+          <label><input type="radio" name="geoMode" value="selected"><span data-i18n="geo.mode.selected"></span></label>
+        </div>
+        <p id="geoHint" class="desc"></p>
         <fieldset id="dbBox" class="db">
           <div class="db-head">
             <span class="db-label" data-i18n="db.label"></span>

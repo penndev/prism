@@ -96,9 +96,8 @@ func LoadRules() {
 	if err != nil || cfg == nil {
 		return
 	}
-	text := ruleText(cfg)
-	setDomainMap(text)
-	setIPRules(text)
+	setDomainMap(cfg.Rules)
+	setIPRules(cfg.Rules)
 }
 
 // FetchText 替规则页拉远程域名列表，浏览器直接跨域拉不到。

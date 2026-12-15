@@ -119,15 +119,30 @@ final class Prefs {
     }
 
     func loadRules() -> RuleDraft {
-        Self.decodeRules(rulesRaw())
+        var draft = Self.decodeRules(rulesRaw())
+        draft.lines = Self.loadRuleLines()
+        return draft
     }
 
-    /// 规则的 JSON 原文。隧道扩展每次查询都要看规则，用它判断规则变没变，没变就不重新解析。
+    /// 地域设置的 JSON 原文，不含规则行。隧道扩展每次查询都要看，用它判断设置变没变。
     func rulesRaw() -> String? {
         defaults.synchronize()
         return defaults.string(forKey: Key.rules)
     }
 
+    /// 规则行可能有几万行，单独存成文件：改地域设置时不用重写，扩展看修改时间就知道变没变。
+    static let ruleLinesFile = AppGroup.container.appendingPathComponent("rules.txt")
+
+    static func loadRuleLines() -> [String] {
+        guard let text = try? String(contentsOf: ruleLinesFile, encoding: .utf8) else { return RuleDraft().lines }
+        return text.split(separator: "\n").map(String.init)
+    }
+
+    static func saveRuleLines(_ lines: [String]) {
+        try? lines.joined(separator: "\n").write(to: ruleLinesFile, atomically: true, encoding: .utf8)
+    }
+
+    /// 返回的 lines 是默认值，规则行用 loadRuleLines 读。
     static func decodeRules(_ raw: String?) -> RuleDraft {
         guard let raw,
               let data = raw.data(using: .utf8),
@@ -143,29 +158,19 @@ final class Prefs {
             else { continue }
             if id > 0 { areaIds.insert(id) }
         }
-        // 旧数据分成域名和 IP 两段，拼成同一个列表。
-        let lines = obj["lines"] != nil
-            ? ruleStrings(obj["lines"])
-            : ruleStrings(obj["domains"]) + ruleStrings(obj["ipRules"])
         return RuleDraft(
+            geoMode: obj["geoMode"] as? String ?? "",
             selectedAreaIds: areaIds,
             dbUrl: obj["dbUrl"] as? String ?? "",
-            lines: lines,
         )
     }
 
-    private static func ruleStrings(_ value: Any?) -> [String] {
-        (value as? [Any] ?? []).compactMap { item -> String? in
-            let s = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return s.isEmpty ? nil : s
-        }
-    }
-
+    /// 不含规则行，规则行用 saveRuleLines 存。
     func saveRules(_ draft: RuleDraft) {
         let obj: [String: Any] = [
+            "geoMode": draft.geoMode,
             "selectedAreaIds": draft.selectedAreaIds.sorted().map { NSNumber(value: $0) },
             "dbUrl": draft.dbUrl,
-            "lines": draft.lines,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: obj),
            let raw = String(data: data, encoding: .utf8) {

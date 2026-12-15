@@ -11,7 +11,6 @@ final class TunnelController {
 
     private(set) var running = false
     var session: ServerItem?
-    var rules = RuleDraft()
 
     private var manager: NETunnelProviderManager?
     private var wantRunning = false

@@ -8,6 +8,9 @@ import com.penndev.prism.PrismApplication
 import com.penndev.prism.applyAppLanguage
 import com.penndev.prism.R
 import com.penndev.prism.data.AppSettings
+import com.penndev.prism.data.GEO_BYPASS
+import com.penndev.prism.data.GEO_GLOBAL
+import com.penndev.prism.data.GEO_SELECTED
 import com.penndev.prism.data.AreaUi
 import com.penndev.prism.data.HOST_PATTERN
 import com.penndev.prism.data.LatencyTestSettings
@@ -84,17 +87,14 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
     init {
         val settings = prefs.loadSettings()
         val servers = prefs.loadServers()
-        val rules = prefs.loadRules()
         _state.value = PrismUiState(
             settings = settings,
             servers = servers,
             subscriptions = prefs.loadSubscriptions(),
             selectedId = prefs.loadSelectedId(),
-            rules = rules,
+            // PrismApplication 启动时已经从存储载入，不再读一遍、解析一遍。
+            rules = VpnController.rules,
         )
-        // Service 读的是 VpnController.rules，只在 updateRules 里写。
-        // 冷启动后不进规则页就直接连，保存过的地域规则和 fakeip 域名会静默失效。
-        VpnController.rules = rules
         appendStatus("Loaded ${servers.size} nodes")
         observeVpn()
         viewModelScope.launch(Dispatchers.IO) { refreshEngineUi() }
@@ -470,11 +470,29 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(dnsLogs = emptyList()) }
     }
 
+    // 规则行可能有几万行，落库和重建匹配表放到后台。单线程按提交顺序执行，最后生效的总是最新一次修改。
+    private val rulesWriter = Dispatchers.Default.limitedParallelism(1)
+
     fun updateRules(transform: (RuleDraft) -> RuleDraft) {
-        _state.update { it.copy(rules = transform(it.rules)) }
-        val rules = _state.value.rules
-        prefs.saveRules(rules)
-        VpnController.rules = rules
+        val old = _state.value.rules
+        val rules = transform(old)
+        _state.update { it.copy(rules = rules) }
+        viewModelScope.launch(rulesWriter) {
+            prefs.saveRules(rules)
+            if (rules.lines !== old.lines) prefs.saveRuleLines(rules.lines)
+            VpnController.rules = rules
+        }
+    }
+
+    /** text 按行追加到规则末尾再整理，同一域名或网段以后加的为准。 */
+    fun addRules(text: String) {
+        val base = _state.value.rules.lines
+        viewModelScope.launch {
+            val cleaned = withContext(Dispatchers.Default) {
+                VpnController.cleanRuleLines(base + text.lines().map { it.trim() }.filter { it.isNotEmpty() })
+            }
+            updateRules { it.copy(lines = cleaned) }
+        }
     }
 
     fun deleteDb() {
@@ -554,7 +572,10 @@ class PrismViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { block() }.exceptionOrNull()
             }
             if (error == null) {
-                updateRules { it.copy(selectedAreaIds = emptySet()) }
+                updateRules {
+                    val mode = if (it.geoMode == GEO_BYPASS || it.geoMode == GEO_SELECTED) GEO_GLOBAL else it.geoMode
+                    it.copy(selectedAreaIds = emptySet(), geoMode = mode)
+                }
             }
             withContext(Dispatchers.IO) { refreshEngineUi() }
             _state.update {

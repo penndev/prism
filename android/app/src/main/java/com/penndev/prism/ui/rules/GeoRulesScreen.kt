@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,6 +47,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.penndev.prism.R
 import com.penndev.prism.data.AreaUi
+import com.penndev.prism.data.GEO_BYPASS
+import com.penndev.prism.data.GEO_GLOBAL
+import com.penndev.prism.data.GEO_LOCAL
+import com.penndev.prism.data.GEO_SELECTED
 import com.penndev.prism.ui.PrismUiState
 import com.penndev.prism.ui.PrismViewModel
 import com.penndev.prism.ui.components.PreferenceGroup
@@ -72,10 +77,9 @@ fun GeoRulesScreen(
         mutableStateOf(topLevelIdsWithSelected(state.geoAreas, rules.selectedAreaIds))
     }
     val hasDb = state.geoAreas.isNotEmpty()
-    val showAreas = hasDb
+    val showAreas = hasDb && (rules.geoMode == GEO_BYPASS || rules.geoMode == GEO_SELECTED)
     var editingDb by rememberSaveable { mutableStateOf(false) }
-    // 输入时只改本地草稿，真正要用的时候才落库：updateRules 每次都会把整份
-    // 地域 ID 和域名列表序列化后写 SharedPreferences，扛不住逐字符触发。
+    // 输入时只改本地草稿，真正要用的时候才落库：updateRules 每次都会写 SharedPreferences，不适合逐字符触发。
     var dbUrlDraft by rememberSaveable(rules.dbUrl) { mutableStateOf(rules.dbUrl) }
     val showDbEditor = !state.dbReady || editingDb
     LaunchedEffect(state.dbBusy) {
@@ -103,7 +107,6 @@ fun GeoRulesScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 PreferenceGroup(
@@ -184,12 +187,50 @@ fun GeoRulesScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                    listOf(
+                        GEO_GLOBAL to R.string.rules_geo_global,
+                        GEO_LOCAL to R.string.rules_geo_local,
+                        GEO_BYPASS to R.string.rules_geo_bypass,
+                        GEO_SELECTED to R.string.rules_geo_selected,
+                    ).forEach { (mode, label) ->
+                        // 整行可点，RadioButton 不再单独响应，也就不会被撑到 48dp 的最小触控尺寸。
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.updateRules { it.copy(geoMode = mode) } }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(selected = rules.geoMode == mode, onClick = null)
+                            Text(stringResource(label), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Text(
+                        stringResource(
+                            when (rules.geoMode) {
+                                GEO_LOCAL -> R.string.rules_geo_hint_local
+                                GEO_BYPASS -> R.string.rules_geo_hint_bypass
+                                GEO_SELECTED -> R.string.rules_geo_hint_selected
+                                else -> R.string.rules_geo_hint_global
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
             }
             if (showAreas) {
                 item {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.rules_selected_count, rules.selectedAreaIds.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                            )
                             TextButton(onClick = {
                                 viewModel.updateRules { it.copy(selectedAreaIds = selectAllAreas(state.geoAreas)) }
                             }) {
@@ -206,14 +247,9 @@ fun GeoRulesScreen(
                         OutlinedTextField(
                             value = areaFilter,
                             onValueChange = { areaFilter = it },
-                            label = { Text(stringResource(R.string.rules_area_filter)) },
+                            placeholder = { Text(stringResource(R.string.rules_area_filter)) },
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            stringResource(R.string.rules_selected_count, rules.selectedAreaIds.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                 }
@@ -252,16 +288,19 @@ private fun AreaTreeRow(
     onToggleExpand: () -> Unit,
     onToggleSelect: () -> Unit,
 ) {
+    // 整行可点勾选，Checkbox 不单独响应，避免被撑到 48dp。
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggleSelect)
-            .padding(end = 8.dp),
+            .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width((12 + row.depth * 16).dp))
+        Spacer(Modifier.width((8 + row.depth * 16).dp))
         Box(
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier
+                .size(36.dp)
+                .clickable(enabled = row.expandable, onClick = onToggleExpand),
             contentAlignment = Alignment.Center,
         ) {
             if (row.expandable) {
@@ -272,16 +311,15 @@ private fun AreaTreeRow(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight
                     },
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clickable(onClick = onToggleExpand),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        Checkbox(checked = row.selected, onCheckedChange = { onToggleSelect() })
+        Checkbox(checked = row.selected, onCheckedChange = null)
+        Spacer(Modifier.width(8.dp))
         Text(
             row.area.name,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
     }

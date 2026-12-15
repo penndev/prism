@@ -61,21 +61,24 @@ object VpnController {
     @Volatile
     var rules: RuleDraft = RuleDraft()
         set(value) {
-            field = value
-            val domains = HashMap<String, Long>()
-            val routes = HashMap<String, Long>()
-            val bits = sortedSetOf<Int>(reverseOrder())
-            for (line in value.lines) {
-                val r = parseRuleLine(line) ?: continue
-                if (r.addr != null) {
-                    routes[ipKey(r.addr, r.bits)] = r.action
-                    bits.add(r.bits)
-                } else if (r.domain != null) {
-                    domains[r.domain] = r.action
+            // 规则可能有几万行。只改地域模式或勾选时 lines 是同一个对象，不用重建两张表。
+            if (value.lines !== field.lines) {
+                val domains = HashMap<String, Long>()
+                val routes = HashMap<String, Long>()
+                val bits = sortedSetOf<Int>(reverseOrder())
+                for (line in value.lines) {
+                    val r = parseRuleLine(line) ?: continue
+                    if (r.addr != null) {
+                        routes[ipKey(r.addr, r.bits)] = r.action
+                        bits.add(r.bits)
+                    } else if (r.domain != null) {
+                        domains[r.domain] = r.action
+                    }
                 }
+                domainRoutes = domains
+                ipTable = IpTable(routes, bits.toList())
             }
-            domainRoutes = domains
-            ipTable = IpTable(routes, bits.toList())
+            field = value
         }
 
     /**

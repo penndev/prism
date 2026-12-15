@@ -42,6 +42,7 @@ final class Store: ObservableObject {
     var language: String { settings.system.language }
 
     private let prefs = Prefs()
+    private let rulesQueue = DispatchQueue(label: "com.penndev.prism.rules")
     private var trafficTimer: Timer?
 
     init() {
@@ -50,7 +51,6 @@ final class Store: ObservableObject {
         subscriptions = prefs.loadSubscriptions()
         selectedId = prefs.loadSelectedId()
         rules = prefs.loadRules()
-        TunnelController.shared.rules = rules
         // 日志文件只给扩展和主 App 传记录。划掉进程再打开时不带上一次的内容。
         TunnelBridge.clearConnections()
         TunnelBridge.clearDns()
@@ -458,9 +458,32 @@ final class Store: ObservableObject {
     }
 
     func updateRules(_ transform: (RuleDraft) -> RuleDraft) {
-        rules = transform(rules)
-        prefs.saveRules(rules)
-        TunnelController.shared.rules = rules
+        let old = rules
+        let next = transform(old)
+        rules = next
+        // 规则行可能有几万行，落盘放后台。串行队列按提交顺序写，最后留下的总是最新一次修改。
+        rulesQueue.async { [prefs = self.prefs] in
+            prefs.saveRules(next)
+            if next.lines != old.lines { Prefs.saveRuleLines(next.lines) }
+        }
+    }
+
+    /// text 按行追加到规则末尾再整理，同一域名或网段以后加的为准。
+    func addRules(_ text: String) {
+        let base = rules.lines
+        DispatchQueue.global(qos: .userInitiated).async {
+            let added = text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let cleaned = cleanRuleLines(base + added)
+            DispatchQueue.main.async { [weak self] in
+                self?.updateRules {
+                    var next = $0
+                    next.lines = cleaned
+                    return next
+                }
+            }
+        }
     }
 
     func deleteDb() {
@@ -560,6 +583,9 @@ final class Store: ObservableObject {
                     self.updateRules {
                         var next = $0
                         next.selectedAreaIds = []
+                        if next.geoMode == geoBypass || next.geoMode == geoSelected {
+                            next.geoMode = geoGlobal
+                        }
                         return next
                     }
                 }

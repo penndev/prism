@@ -37,7 +37,7 @@ func (h connectHook) OnProxyRead(n int64) { h.p.readBytes.Add(n) }
 
 func (h connectHook) OnProxyWrite(n int64) { h.p.writeBytes.Add(n) }
 
-// Route 依次看域名规则、IP 段规则，都没命中再按地域：名单里的地区直连，其余代理。
+// Route 依次看域名规则、IP 段规则，都没命中再按地域模式。
 func (h connectHook) Route(network, address string) int {
 	route := engine.RouteProxy
 	host, _, _ := net.SplitHostPort(address)
@@ -47,8 +47,19 @@ func (h connectHook) Route(network, address string) int {
 		route = r
 	} else if r, ok := rule.MatchIP(ip); ok {
 		route = r
-	} else if ipregion.Contains(address, storage.DefaultStorage.CachedRuleConfig().AreaIDs) {
-		route = engine.RouteDirect
+	} else {
+		cfg := storage.DefaultStorage.CachedRuleConfig()
+		mode := cfg.GeoMode
+		looked, inArea := false, false
+		if mode == storage.GeoBypass || mode == storage.GeoSelected {
+			if ipregion.Ensure() == nil {
+				looked = true
+				inArea = ipregion.Contains(address, cfg.AreaIDs)
+			}
+		}
+		if storage.GeoDirect(mode, looked, inArea) {
+			route = engine.RouteDirect
+		}
 	}
 	action := "proxy"
 	switch route {

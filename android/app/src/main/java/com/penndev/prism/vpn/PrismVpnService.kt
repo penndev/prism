@@ -17,7 +17,9 @@ import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import com.penndev.prism.MainActivity
 import com.penndev.prism.R
-import com.penndev.prism.data.ipregionFile
+import com.penndev.prism.data.GEO_BYPASS
+import com.penndev.prism.data.GEO_LOCAL
+import com.penndev.prism.data.GEO_SELECTED
 import com.penndev.prism.data.ipregionLookupIds
 import com.penndev.prism.engine.Engine
 import com.penndev.prism.engine.Handler
@@ -210,11 +212,15 @@ class PrismVpnService : VpnService() {
             .build()
     }
 
-    private fun shouldProxy(address: String): Boolean {
+    // IP 库没打开时查不到地区，两种选中模式都走代理。库在 PrismApplication 里由后台线程打开，刚启动时可能还没好。
+    private fun geoDirect(address: String): Boolean {
         val rules = VpnController.rules
-        // 没库或没勾选：不做地域判断，走代理。勾选的地区直连。
-        if (rules.selectedAreaIds.isEmpty() || !ipregionFile(this).exists()) return true
-        return !inSelectedAreas(address, rules.selectedAreaIds)
+        return when (rules.geoMode) {
+            GEO_LOCAL -> true
+            GEO_BYPASS -> Engine.ipregionStatus() != null && inSelectedAreas(address, rules.selectedAreaIds)
+            GEO_SELECTED -> Engine.ipregionStatus() != null && !inSelectedAreas(address, rules.selectedAreaIds)
+            else -> false
+        }
     }
 
     private fun inSelectedAreas(address: String, ids: Set<Long>): Boolean {
@@ -260,13 +266,13 @@ class PrismVpnService : VpnService() {
         // 任何动作的域名都要回假 IP，Go 才能把连接换回域名交给 route。
         override fun needFake(name: String?): Boolean = VpnController.matchDomain(name.orEmpty()) != null
 
-        // 依次看域名规则、IP 段规则，都没命中再按地域。目标是域名时 IP 段规则不会命中，不为此额外解析域名。
+        // 依次看域名规则、IP 段规则，都没命中再按地域模式。目标是域名时 IP 段规则不会命中，不为此额外解析域名。
         override fun route(network: String?, address: String?): Long {
             val dest = address.orEmpty()
             val host = dest.substringBeforeLast(':').removeSurrounding("[", "]")
             val route = VpnController.matchDomain(host)
                 ?: VpnController.matchIp(host)
-                ?: if (shouldProxy(dest)) Engine.RouteProxy else Engine.RouteDirect
+                ?: if (geoDirect(dest)) Engine.RouteDirect else Engine.RouteProxy
             val tag = when (route) {
                 Engine.RouteDirect -> "direct"
                 Engine.RouteReject -> "reject"

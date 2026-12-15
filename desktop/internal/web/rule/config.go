@@ -16,18 +16,9 @@ func GetConfig(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	if cfg == nil {
-		cfg = &storage.RuleConfig{}
+		cfg = &storage.RuleConfig{GeoMode: storage.GeoGlobal}
 	}
-	cfg.Rules = ruleText(cfg)
 	writeJSON(w, cfg)
-}
-
-// ruleText 返回规则原文。旧配置没有 Rules，把分开存的域名和 IP 接起来。
-func ruleText(cfg *storage.RuleConfig) string {
-	if cfg.Rules != "" {
-		return cfg.Rules
-	}
-	return strings.Trim(cfg.Domains+"\n"+cfg.IPRules, "\n")
 }
 
 // cleanRuleText 整理混在一起的域名和 IP。同一个域名、同一个网段只留最后一行；

@@ -103,17 +103,21 @@ func saveDB(r io.Reader) error {
 	return ipregion.Replace(tmp)
 }
 
-// replyDBChanged 在换库或删库后清空地区勾选（地区 ID 换了库就没有意义），其余规则保留，再回新库摘要。
+// replyDBChanged 换库或删库后清空地区勾选。选中绕过、选中代理改回全局代理：
+// 选中代理在地区被清空、新库又能打开时会整段直连。
 func replyDBChanged(w http.ResponseWriter) {
 	cfg, err := storage.DefaultStorage.GetRuleConfig()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	next := storage.RuleConfig{}
+	next := storage.RuleConfig{GeoMode: storage.GeoGlobal}
 	if cfg != nil {
 		next = *cfg
 		next.AreaIDs = nil
+		if next.GeoMode == storage.GeoBypass || next.GeoMode == storage.GeoSelected {
+			next.GeoMode = storage.GeoGlobal
+		}
 	}
 	if err := storage.DefaultStorage.SetRuleConfig(next); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

@@ -61,7 +61,13 @@ data class AreaUi(
     val children: List<AreaUi> = emptyList(),
 )
 
+const val GEO_GLOBAL = "global"
+const val GEO_LOCAL = "local"
+const val GEO_BYPASS = "bypass"
+const val GEO_SELECTED = "selected"
+
 data class RuleDraft(
+    val geoMode: String = GEO_GLOBAL,
     val selectedAreaIds: Set<Long> = emptySet(),
     val dbUrl: String = "",
     val lines: List<String> = listOf("google.com"),

@@ -8,17 +8,16 @@ const messages = {
     navRules: "规则",
     navOther: "其它",
     lead: "一个代理客户端",
-    assetDomainTitle: "域名规则",
-    assetDomainBody:
-      "一份需要走代理的域名列表，一行一个，按后缀匹配。写 google.com 时，www.google.com 也会命中。在 TUN 或移动端 VPN 下，命中的连接一定走代理，不再按 IP 地域判断。",
-    assetIpTitle: "IP 段规则",
-    assetIpBody:
-      "一行一个网段或单个 IP，默认走代理。只对直接连到 IP 的连接生效，范围更小的网段优先。域名规则没命中时才看这里。",
+    assetRuleTitle: "规则列表",
+    assetRuleBody:
+      "域名和 IP 写在同一个文件里，用 # 分成代理域名、拒绝域名、代理 IP、拒绝 IP。一行一条。",
+    ruleSource:
+      "来源于 <a href=\"https://github.com/johnshall/Shadowrocket-ADBlock-Rules-Forever\">Shadowrocket-ADBlock-Rules-Forever</a>。",
     assetGeoTitle: "地域 IP 库",
     assetGeoBody:
-      "没有命中域名规则的连接默认走代理。导入这个库之后，勾选的地区直连，没勾选的仍走代理。没有库时全部走代理。下载后在规则页导入。",
+      "地域规则选「选中绕过」或「选中代理」时，要靠这个库判断目标 IP 属于哪个地区。没有库时这两种模式都全部走代理。下载后在规则页导入。",
     assetGeoUrl: "https://github.com/penndev/gopkg/releases/download/ipregion-db/ipregion.czdb.db",
-    assetDownload: "下载",
+    assetDownload: "下载文件",
     assetCopy: "复制网址",
     assetCopied: "已复制",
     platformWin: "Windows",
@@ -101,12 +100,14 @@ const messages = {
     ruleIpHint: "点击链接下载：",
     ruleGeoTitle: "IP 地域规则",
     ruleGeo:
-      "域名和 IP 段都没命中时，默认走代理。只有勾选了地区，才会按目标 IP 查地域库。",
-    ruleGlobal:
-      "<strong>没有勾选，或没有 IP 库</strong>：全部走代理。",
-    ruleRegion:
-      "<strong>勾选的地区</strong>：直连。没勾的地区仍然走代理。",
-    ruleDb: "删掉 IP 库会清空地区勾选。之后这些连接不再按地区区分，全部走代理。",
+      "域名和 IP 段都没命中时，按所选模式决定走代理还是直连。",
+    ruleGlobal: "<strong>全局代理</strong>：没命中的连接都走代理。",
+    ruleLocal: "<strong>本地模式</strong>：没命中的连接都直连。",
+    ruleBypass:
+      "<strong>选中绕过</strong>：勾选的地区直连，其余走代理。没勾选或没有 IP 库时，全部走代理。",
+    ruleSelected:
+      "<strong>选中代理</strong>：勾选的地区走代理，其余直连。没有 IP 库时全部走代理；有库但没勾选时全部直连。",
+    ruleDb: "换掉或删掉 IP 库会清空地区勾选。如果当时是选中绕过或选中代理，会回到全局代理。",
     ruleDbHint: "点击链接下载：",
     ruleManual:
       "手动模式没有接管系统 DNS。软件若已解析成 IP 再出站，主要看这里的地域规则和 IP 库是否已加载。",
@@ -156,17 +157,16 @@ const messages = {
     navRules: "Rules",
     navOther: "Other",
     lead: "A proxy client.",
-    assetDomainTitle: "Domain rules",
-    assetDomainBody:
-      "A list of domains that should use the proxy, one per line, matched by suffix. google.com also matches www.google.com. In TUN or the mobile VPN, a hit always uses the proxy and skips geo.",
-    assetIpTitle: "IP range rules",
-    assetIpBody:
-      "One range or single IP per line, proxied by default. Applies only to connections made directly to an IP; narrower ranges win. Used when no domain rule matches.",
+    assetRuleTitle: "Rule list",
+    assetRuleBody:
+      "Domains and IP ranges in one file, split by # into proxy domains, reject domains, proxy IPs, and reject IPs. One rule per line.",
+    ruleSource:
+      "Source: <a href=\"https://github.com/johnshall/Shadowrocket-ADBlock-Rules-Forever\">Shadowrocket-ADBlock-Rules-Forever</a>.",
     assetGeoTitle: "Geo IP database",
     assetGeoBody:
-      "Connections that missed the domain list use the proxy. After you import this database, checked regions go direct and unchecked regions still use the proxy. With no database, everything uses the proxy. Download it and import it on the rules page.",
+      "The selected bypass and selected proxy geo modes use this database to find which region a target IP belongs to. Without it, both modes send everything through the proxy. Download it and import it on the rules page.",
     assetGeoUrl: "https://github.com/penndev/gopkg/releases/download/ipregion-db/ipregion.czdb.db",
-    assetDownload: "Download",
+    assetDownload: "Download file",
     assetCopy: "Copy link",
     assetCopied: "Copied",
     platformWin: "Windows",
@@ -250,12 +250,14 @@ const messages = {
     ruleIpHint: "Click the link to download: ",
     ruleGeoTitle: "IP geo rules",
     ruleGeo:
-      "When neither a domain nor an IP range matches, the request uses the proxy. The IP database is consulted only when some regions are checked.",
-    ruleGlobal:
-      "<strong>Nothing checked, or no IP database</strong>: everything uses the proxy.",
-    ruleRegion:
-      "<strong>Checked regions</strong> go direct. Unchecked regions still use the proxy.",
-    ruleDb: "Deleting the IP database clears the checked regions. After that, this traffic is no longer split by region and all of it uses the proxy.",
+      "When neither a domain nor an IP range matches, the selected mode decides between proxy and direct.",
+    ruleGlobal: "<strong>Global proxy</strong>: connections that miss both rules use the proxy.",
+    ruleLocal: "<strong>Local mode</strong>: connections that miss both rules go direct.",
+    ruleBypass:
+      "<strong>Selected bypass</strong>: checked regions go direct; the rest use the proxy. With nothing checked or no IP database, everything uses the proxy.",
+    ruleSelected:
+      "<strong>Selected proxy</strong>: checked regions use the proxy; the rest go direct. With no IP database, everything uses the proxy. With a database but nothing checked, everything goes direct.",
+    ruleDb: "Replacing or deleting the IP database clears the checked regions. Selected bypass and selected proxy switch back to global proxy.",
     ruleDbHint: "Click the link to download: ",
     ruleManual:
       "Manual mode does not take over system DNS. If an app already resolved the name to an IP, geo rules and the IP database matter more.",

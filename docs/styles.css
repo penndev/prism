@@ -289,6 +289,10 @@ a.os-link:not([href]):hover {
   margin: 0;
 }
 
+.asset .source {
+  margin-top: 10px;
+}
+
 .asset-side {
   display: flex;
   flex-direction: column;

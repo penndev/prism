@@ -160,11 +160,14 @@ class Prefs(context: Context) {
     }
 
     fun loadRules(): RuleDraft {
-        val raw = prefs.getString(KEY_RULES, null) ?: return RuleDraft()
+        val lines = prefs.getString(KEY_RULE_LINES, null)?.split('\n')?.filter { it.isNotEmpty() }
+            ?: RuleDraft().lines
+        val raw = prefs.getString(KEY_RULES, null) ?: return RuleDraft(lines = lines)
         return runCatching {
             val obj = JSONObject(raw)
             val areas = obj.optJSONArray("selectedAreaIds")
             RuleDraft(
+                geoMode = obj.optString("geoMode"),
                 selectedAreaIds = buildSet {
                     if (areas != null) {
                         for (i in 0 until areas.length()) {
@@ -174,16 +177,12 @@ class Prefs(context: Context) {
                     }
                 },
                 dbUrl = obj.optString("dbUrl"),
-                lines = if (obj.has("lines")) {
-                    jsonStrings(obj.optJSONArray("lines"))
-                } else {
-                    // 旧数据分成域名和 IP 两段。
-                    jsonStrings(obj.optJSONArray("domains")) + jsonStrings(obj.optJSONArray("ipRules"))
-                },
+                lines = lines,
             )
-        }.getOrDefault(RuleDraft())
+        }.getOrDefault(RuleDraft(lines = lines))
     }
 
+    /** 不含规则行。规则行可能有几万行，单独用 saveRuleLines 存，改地域设置时不用重写。 */
     fun saveRules(draft: RuleDraft) {
         val areas = JSONArray()
         draft.selectedAreaIds.forEach { areas.put(it) }
@@ -191,22 +190,16 @@ class Prefs(context: Context) {
             .putString(
                 KEY_RULES,
                 JSONObject()
+                    .put("geoMode", draft.geoMode)
                     .put("selectedAreaIds", areas)
                     .put("dbUrl", draft.dbUrl)
-                    .put("lines", JSONArray(draft.lines))
                     .toString(),
             )
             .apply()
     }
 
-    private fun jsonStrings(arr: JSONArray?): List<String> {
-        if (arr == null) return emptyList()
-        return buildList {
-            for (i in 0 until arr.length()) {
-                val line = arr.optString(i).trim()
-                if (line.isNotEmpty()) add(line)
-            }
-        }
+    fun saveRuleLines(lines: List<String>) {
+        prefs.edit().putString(KEY_RULE_LINES, lines.joinToString("\n")).apply()
     }
 
     private companion object {
@@ -216,5 +209,6 @@ class Prefs(context: Context) {
         const val KEY_SELECTED = "selected_id"
         const val KEY_SETTINGS = "settings"
         const val KEY_RULES = "rules"
+        const val KEY_RULE_LINES = "rule_lines"
     }
 }

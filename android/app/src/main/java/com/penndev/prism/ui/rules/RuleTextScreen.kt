@@ -1,6 +1,5 @@
 package com.penndev.prism.ui.rules
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -9,26 +8,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -57,35 +56,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 按行编辑域名和 IP，返回时把非空行交给 onSave。 */
+/** 规则可能有几万行，放进一个文本框打开就卡，所以按行列出，只画看得见的行，增删都立即保存。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RuleTextScreen(
     lines: List<String>,
     viewModel: PrismViewModel,
-    onSave: (List<String>) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 只在返回时才保存，用 remember 的话旋转屏幕会把整段编辑内容丢掉
-    var text by rememberSaveable {
-        mutableStateOf(lines.joinToString("\n"))
+    // 输入框兼做搜索：列表按它过滤，点 + 把它加成新规则。
+    var input by rememberSaveable { mutableStateOf("") }
+    val query = input.trim()
+    val shown = remember(lines, query) {
+        if (query.isEmpty()) lines else lines.filter { it.contains(query, ignoreCase = true) }
     }
     var sourceUrl by rememberSaveable { mutableStateOf("") }
     var fetching by remember { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
-
-    fun saveAndBack() {
-        onSave(text.split('\n', '\r').map { it.trim() }.filter { it.isNotEmpty() })
-        onBack()
-    }
-
-    fun mergeContent(raw: String) {
-        val body = raw.trim()
-        if (body.isEmpty()) return
-        text = if (text.trim().isEmpty()) body else text.trimEnd() + "\n" + body
-    }
 
     fun fetchLink() {
         val url = sourceUrl.trim()
@@ -123,7 +112,7 @@ fun RuleTextScreen(
             if (body.isNullOrBlank()) {
                 viewModel.snack(R.string.rules_domain_fetch_error)
             } else {
-                mergeContent(body)
+                viewModel.addRules(body)
                 linkDialog = false
             }
         }
@@ -131,17 +120,19 @@ fun RuleTextScreen(
 
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val raw = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
-        }.getOrNull()?.trim().orEmpty()
-        if (raw.isEmpty()) {
-            viewModel.snack(R.string.subscribe_error_file)
-        } else {
-            mergeContent(raw)
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (raw.isNullOrBlank()) {
+                viewModel.snack(R.string.subscribe_error_file)
+            } else {
+                viewModel.addRules(raw)
+            }
         }
     }
-
-    BackHandler { saveAndBack() }
 
     Column(
         Modifier
@@ -152,7 +143,7 @@ fun RuleTextScreen(
             title = { Text(stringResource(R.string.rules_domain_title)) },
             windowInsets = WindowInsets(0),
             navigationIcon = {
-                IconButton(onClick = { saveAndBack() }) {
+                IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
             },
@@ -168,44 +159,61 @@ fun RuleTextScreen(
                 }
             },
         )
-        Column(
+        Text(
+            stringResource(R.string.rules_domain_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+        )
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            placeholder = { Text(stringResource(R.string.rules_domain_placeholder)) },
+            singleLine = true,
+            trailingIcon = {
+                IconButton(onClick = { viewModel.addRules(query) }, enabled = query.isNotEmpty()) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                }
+            },
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth(),
+        )
+        LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .padding(start = 16.dp, top = 12.dp, end = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface),
         ) {
-            Text(
-                stringResource(R.string.rules_domain_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-            )
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 220.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(16.dp),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth()) {
-                        if (text.isEmpty()) {
-                            Text(
-                                stringResource(R.string.rules_domain_placeholder),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        inner()
+            items(shown) { line ->
+                Row(
+                    modifier = Modifier.padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable { viewModel.updateRules { it.copy(lines = it.lines - line) } },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
-                },
-            )
-            Spacer(Modifier.height(16.dp))
+                }
+            }
         }
         Text(
             stringResource(R.string.rules_domain_import_file),
