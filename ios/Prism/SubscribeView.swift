@@ -169,7 +169,7 @@ struct SubscribeView: View {
         .alert(store.t("subscribe_delete_title"), isPresented: $pendingDelete) {
             Button(store.t("server_list_delete_cancel"), role: .cancel) {}
             Button(store.t("server_list_delete_ok"), role: .destructive) {
-                if let subscriptionId { store.deleteSubscription(subscriptionId) }
+                if let subscriptionId { store.deleteSubscription(id: subscriptionId) }
                 dismiss()
             }
         } message: {
