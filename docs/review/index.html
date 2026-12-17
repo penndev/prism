@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prism — App Review Guide</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --text: #1c1c1e;
+        --muted: #555;
+        --line: #d8d8dc;
+        --accent: #007aff;
+        --warn: #9a4d00;
+        --ok: #176b34;
+        --arrow: #e10600;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: #f3f3f5;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+      }
+
+      article {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 28px 24px 64px;
+        background: #fff;
+      }
+
+      .toolbar {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: 8px;
+      }
+
+      button {
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #fff;
+        font: inherit;
+        font-size: 14px;
+        padding: 8px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+        letter-spacing: -0.02em;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 18px;
+      }
+
+      h2 span {
+        display: inline-block;
+        width: 1.4em;
+        color: var(--accent);
+      }
+
+      p {
+        margin: 0 0 10px;
+      }
+
+      .kicker {
+        margin: 0 0 4px;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .lead {
+        color: var(--muted);
+        max-width: 64ch;
+      }
+
+      .box {
+        margin: 14px 0 0;
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+
+      .box strong {
+        display: block;
+        margin-bottom: 2px;
+      }
+
+      code {
+        font-family: ui-monospace, "SF Mono", Consolas, monospace;
+        font-size: 0.92em;
+      }
+
+      .warn {
+        border-color: #e6c49a;
+        background: #fff8ef;
+        color: #3d2a12;
+      }
+
+      .warn strong {
+        color: var(--warn);
+      }
+
+      .step {
+        display: grid;
+        grid-template-columns: 1fr 250px;
+        gap: 28px;
+        align-items: start;
+        margin-top: 28px;
+        padding-top: 22px;
+        border-top: 1px solid var(--line);
+      }
+
+      ol {
+        margin: 0;
+        padding-left: 1.2em;
+      }
+
+      li + li {
+        margin-top: 6px;
+      }
+
+      figure {
+        margin: 0;
+      }
+
+      .shot {
+        position: relative;
+      }
+
+      .step {
+        min-width: 0;
+      }
+
+      .step figure {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .shot img,
+      .step figure img {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+      }
+
+      .mark {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: translate(-50%, -100%);
+        z-index: 1;
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+      }
+
+      .mark b {
+        width: 18px;
+        height: 18px;
+        border: 1.5px solid #fff;
+        border-radius: 50%;
+        background: var(--arrow);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+      }
+
+      .mark i {
+        display: block;
+        width: 2px;
+        height: 6px;
+        background: var(--arrow);
+      }
+
+      .mark b.left {
+        transform: translateX(-26px);
+      }
+
+      .mark b.right {
+        transform: translateX(14px);
+      }
+
+      .mark::after {
+        content: "";
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-top: 7px solid var(--arrow);
+      }
+
+      .qr {
+        width: 148px;
+        height: auto;
+        margin: 8px 0 4px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+
+      figcaption,
+      .figcaption {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .expect {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border: 1px solid #b7d7c3;
+        border-radius: 8px;
+        background: #f4fbf6;
+      }
+
+      .expect strong,
+      .sheet-title {
+        color: var(--ok);
+      }
+
+      .expect table {
+        width: 100%;
+        margin-top: 8px;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      .expect th,
+      .expect td {
+        padding: 4px 0;
+        text-align: left;
+        border-bottom: 1px solid #d5eadc;
+      }
+
+      .expect th {
+        width: 42%;
+        font-weight: 600;
+      }
+
+      .sheet {
+        width: 100%;
+        margin: 8px 0 0;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      .sheet th,
+      .sheet td {
+        padding: 5px 6px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+
+      .sheet th {
+        font-size: 11px;
+        font-weight: 650;
+        color: var(--muted);
+      }
+
+      .sheet td:nth-child(1),
+      .sheet td:nth-child(n + 3) {
+        font-family: ui-monospace, "SF Mono", Consolas, monospace;
+        font-size: 11px;
+      }
+
+      @media (max-width: 720px) {
+        .step {
+          grid-template-columns: 1fr;
+        }
+
+        .shot img,
+        .step figure img {
+          max-width: 280px;
+        }
+      }
+
+      @page {
+        size: A4;
+        margin: 14mm 14mm 16mm;
+      }
+
+      @media print {
+        body {
+          background: #fff;
+        }
+
+        article {
+          max-width: none;
+          margin: 0;
+          padding: 0;
+        }
+
+        .toolbar {
+          display: none;
+        }
+
+        .step {
+          grid-template-columns: 1fr 58mm;
+          gap: 8mm;
+        }
+
+        .shot,
+        figure {
+          break-inside: avoid;
+        }
+
+        .qr {
+          width: 36mm;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+
+        .warn,
+        .expect,
+        .mark b,
+        .mark i,
+        .mark::after {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <article>
+      <div class="toolbar">
+        <button type="button" onclick="window.print()">Print / Save as PDF</button>
+      </div>
+
+      <p class="kicker">App Store Review</p>
+      <h1>How to test Prism</h1>
+      <p class="lead">
+        Prism is a VPN client. This build has no account and no purchase. Add a demo node,
+        connect, and confirm the exit IP. A successful test shows a Hangzhou Alibaba Cloud
+        address. Red arrows on the screenshots mark the controls to tap.
+      </p>
+
+      <div class="box warn">
+        <strong>Change the latency host before testing speed</strong>
+        The default host is <code>google.com</code>. The demo nodes are in mainland China and
+        cannot reach Google, so every node reports <strong>Ping failed</strong>. Set the host to
+        <code>apple.com</code> first. A time such as 133 ms means the test worked.
+      </div>
+
+      <section class="step">
+        <div>
+          <h2><span>1</span>Set the latency test host to apple.com</h2>
+          <ol>
+            <li>Open Prism and tap <strong>Settings</strong> at the bottom right.</li>
+            <li>
+              If the app is not in English, tap <strong>Language</strong> and choose
+              <strong>English</strong>.
+            </li>
+            <li>Tap <strong>Latency test host</strong> (arrow 1). It shows <code>google.com</code>.</li>
+            <li>Replace it with <code>apple.com</code> and tap <strong>OK</strong>.</li>
+          </ol>
+        </div>
+        <figure>
+          <div class="shot">
+            <img src="settings.png" alt="Settings. Latency test host is google.com." />
+            <span class="mark" style="left: 77%; top: 17.5%"><b>1</b><i></i></span>
+          </div>
+          <figcaption>1 — Latency test host. Replace google.com with apple.com.</figcaption>
+        </figure>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2><span>2</span>Import the demo subscription</h2>
+          <p>On <strong>Nodes</strong>, the two buttons at the top right are marked below.</p>
+          <div class="shot">
+            <img src="nodes-top.png" alt="Top of the Nodes screen, with add and subscription buttons." />
+            <span class="mark" style="left: 82.7%; top: 68%"><b>2</b><i></i></span>
+            <span class="mark" style="left: 92.5%; top: 64%"><b>1</b><i></i></span>
+          </div>
+          <p class="figcaption" style="margin-top: 8px">
+            1 — Subscription. 2 — add one node by hand (step 3).
+          </p>
+          <ol>
+            <li>Tap arrow 1, the antenna icon.</li>
+            <li>Tap <strong>Type</strong> and choose <strong>Prism</strong> if it is not already selected.</li>
+            <li>Tap the QR button (arrow 1 on the next screen) and scan this code. Allow the camera if iOS asks.</li>
+          </ol>
+          <img class="qr" src="subscription-qr.png" alt="QR code for https://vectorbind.com/prism.json" />
+          <p>
+            Or paste
+            <a href="https://vectorbind.com/prism.json"><code>https://vectorbind.com/prism.json</code></a>
+            into <strong>URL</strong>. Remark can stay empty.
+          </p>
+          <ol start="4">
+            <li>Tap <strong>Parse</strong> (arrow 2). Four nodes appear.</li>
+            <li>Tap <strong>Save subscription</strong> (arrow 3).</li>
+          </ol>
+        </div>
+        <figure>
+          <div class="shot">
+            <img src="subscription.png" alt="Subscription screen." />
+            <span class="mark" style="left: 90.2%; top: 6.4%"><b>1</b><i></i></span>
+            <span class="mark" style="left: 50%; top: 35%"><b>2</b><i></i></span>
+            <span class="mark" style="left: 50%; top: 53.1%"><b>3</b><i></i></span>
+          </div>
+          <figcaption>
+            1 — scan the QR code. 2 — Parse. 3 — Save. On a first import, 3 reads Save
+            subscription. Ignore Delete subscription.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2><span>3</span>Or add a node by hand</h2>
+          <p>
+            Tap <strong>+</strong> (arrow 2 on the Nodes screen). The form opens empty, titled
+            <strong>Add Node</strong>. Fill one row, then tap Save. One node is enough;
+            <strong>test node SOCKS5</strong> matches the connected screenshot. Repeat for the
+            others if you want every protocol.
+          </p>
+          <table class="sheet">
+            <thead>
+              <tr>
+                <th>Address</th>
+                <th>Remark</th>
+                <th>Protocol</th>
+                <th>Username</th>
+                <th>Password</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>vectorbind.com:10443</td>
+                <td>test node HTTPS</td>
+                <td>https</td>
+                <td>test</td>
+                <td>123456</td>
+              </tr>
+              <tr>
+                <td>vectorbind.com:10443</td>
+                <td>test node SOCKS5S</td>
+                <td>socks5s</td>
+                <td>test</td>
+                <td>123456</td>
+              </tr>
+              <tr>
+                <td>vectorbind.com:10080</td>
+                <td>test node HTTP</td>
+                <td>http</td>
+                <td>test</td>
+                <td>123456</td>
+              </tr>
+              <tr>
+                <td>vectorbind.com:10080</td>
+                <td>test node SOCKS5</td>
+                <td>socks5</td>
+                <td>test</td>
+                <td>123456</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            The fields run top to bottom in that order. Tap <strong>Protocol</strong> (arrow 1)
+            and choose the value from the table. Username and password are the same for every node.
+          </p>
+        </div>
+        <figure>
+          <div class="shot">
+            <img src="add-node.png" alt="Edit Node form filled with a SOCKS5 example." />
+            <span class="mark" style="left: 82.3%; top: 29.3%"><b>1</b><i></i></span>
+            <span class="mark" style="left: 50%; top: 86.2%"><b>2</b><i></i></span>
+          </div>
+          <figcaption>
+            Example of the SOCKS5 node. Type the table values. 1 — Protocol. 2 — Save.
+            A new node says Add Node and starts empty.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2><span>4</span>Test latency and connect</h2>
+          <ol>
+            <li>Stay on <strong>Nodes</strong>.</li>
+            <li>
+              Tap the speedometer (arrow 1). Each node should show a time in milliseconds.
+              <strong>Ping failed</strong> means step 1 is still set to <code>google.com</code>.
+            </li>
+            <li>Tap a node, for example <strong>test node SOCKS5</strong> (arrow 2). The row highlights.</li>
+            <li>Turn on the switch (arrow 3).</li>
+            <li>
+              When iOS asks to add VPN configurations, tap <strong>Allow</strong> and confirm
+              with Face ID, Touch ID, or the device passcode.
+            </li>
+            <li>
+              The card says <strong>Connected</strong>, and the status bar shows <strong>VPN</strong>.
+            </li>
+          </ol>
+        </div>
+        <figure>
+          <div class="shot">
+            <img src="nodes.png" alt="Nodes screen connected to test node SOCKS5." />
+            <span class="mark" style="left: 92.3%; top: 25.2%"><b class="right">1</b><i></i></span>
+            <span class="mark" style="left: 30%; top: 39.5%"><b>2</b><i></i></span>
+            <span class="mark" style="left: 88.7%; top: 17%"><b class="left">3</b><i></i></span>
+          </div>
+          <figcaption>1 — test latency. 2 — select the node. 3 — connect.</figcaption>
+        </figure>
+      </section>
+
+      <section class="step">
+        <div>
+          <h2><span>5</span>Confirm the exit IP</h2>
+          <ol>
+            <li>Leave the VPN switch on.</li>
+            <li>Open <strong>Safari</strong> and go to <a href="https://geolocation.com/"><code>https://geolocation.com/</code></a>.</li>
+            <li>Read the fields under the map. The map itself may stay blank; that does not affect the result.</li>
+          </ol>
+          <div class="expect">
+            <strong>Expected result</strong>
+            <table>
+              <tr>
+                <th>Country</th>
+                <td>China</td>
+              </tr>
+              <tr>
+                <th>Region</th>
+                <td>Zhejiang</td>
+              </tr>
+              <tr>
+                <th>City</th>
+                <td>Hangzhou</td>
+              </tr>
+              <tr>
+                <th>ISP</th>
+                <td>Aliyun Computing Co. Ltd</td>
+              </tr>
+            </table>
+          </div>
+          <p style="margin-top: 10px">
+            That address is the demo server on Alibaba Cloud in Hangzhou. Turn the switch off
+            when you are finished.
+          </p>
+        </div>
+        <figure>
+          <img src="geolocation.png" alt="geolocation.com showing Hangzhou and Aliyun Computing Co. Ltd." />
+          <figcaption>Exit IP in Hangzhou. ISP Aliyun Computing Co. Ltd.</figcaption>
+        </figure>
+      </section>
+    </article>
+  </body>
+</html>
