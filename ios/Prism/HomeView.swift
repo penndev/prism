@@ -185,7 +185,7 @@ struct HomeView: View {
                 .buttonStyle(.plain)
                 if !selecting {
                     headerIcon("arrow.clockwise", label: store.t("subscribe_refresh"), enabled: !store.importing) {
-                        store.refreshSubscription(sub.id)
+                        store.refreshSubscription(id: sub.id)
                     }
                     headerIcon("info.circle", label: store.t("subscribe_edit")) {
                         path.append(.subscribe(id: sub.id))
